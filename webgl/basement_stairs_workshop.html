@@ -1,0 +1,3053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Basement Staircase & Shop Layout 3D Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1120;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    /* Glassmorphic HUD panels */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    /* Custom slim scrollbars */
+    .slim-scroll::-webkit-scrollbar { width: 5px; }
+    .slim-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    .slim-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.55); border-radius: 99px; }
+    /* Range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: #334155;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+    /* Floating 3D projection labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+    .dim-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      transition: opacity 0.15s ease;
+    }
+    .dim-sky { border-color: rgba(56, 189, 248, 0.65); color: #bae6fd; background: rgba(12, 74, 110, 0.88); }
+    .dim-amber { border-color: rgba(251, 191, 36, 0.65); color: #fef3c7; background: rgba(120, 53, 15, 0.88); }
+    .dim-emerald { border-color: rgba(52, 211, 153, 0.65); color: #d1fae5; background: rgba(6, 78, 59, 0.90); }
+    .dim-purple { border-color: rgba(192, 132, 252, 0.65); color: #f3e8ff; background: rgba(88, 28, 135, 0.88); }
+    .dim-rose { border-color: rgba(251, 113, 133, 0.8); color: #ffe4e6; background: rgba(136, 19, 55, 0.94); }
+    .nav-btn {
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(30, 41, 59, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #e2e8f0;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .nav-btn:hover, .nav-btn.active {
+      background: rgba(14, 165, 233, 0.35);
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport Container -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Dimension & Headroom Labels -->
+  <div id="labels-layer"></div>
+
+  <!-- Top Header & Camera Presets Bar -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-xl px-3 py-1.5 flex items-center gap-2.5 pointer-events-auto">
+      <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+      <span class="font-bold text-xs sm:text-sm tracking-tight text-slate-100">Basement Stair &amp; Shop 3D Sim</span>
+      <span class="mono text-[10px] px-2 py-0.5 rounded-md bg-slate-800/90 text-sky-300 border border-slate-700 hidden sm:inline-block">
+        404"L × 290"W × 111"H
+      </span>
+    </div>
+
+    <!-- Camera Preset Buttons -->
+    <div class="glass-panel rounded-xl p-1 flex flex-wrap items-center gap-1 pointer-events-auto">
+      <button id="btn-tour" onclick="startWalkthroughTour(true)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-200 border border-emerald-500/40 transition">
+        ▶ Movie Tour
+      </button>
+      <button id="btn-profile" onclick="startProfileSim(false)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 transition">
+        6ft Profile Sim
+      </button>
+      <button onclick="setCameraView('garage')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Garage Entry
+      </button>
+      <button onclick="setCameraView('cnc')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        CNC &amp; Steps
+      </button>
+      <button onclick="setCameraView('landing')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Upper Cove
+      </button>
+      <button onclick="setCameraView('bolts')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Inside Bolts
+      </button>
+      <button onclick="setCameraView('top')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Top Plan
+      </button>
+      <button id="btn-toggle-panel" onclick="togglePanel()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600/25 hover:bg-sky-600/40 text-sky-200 border border-sky-500/40 transition">
+        Controls
+      </button>
+    </div>
+  </header>
+
+  <!-- Quick Controls Hint Bar -->
+  <div class="fixed top-14 left-2.5 z-20 hidden md:flex items-center gap-2 glass-panel rounded-lg px-2.5 py-1 text-[11px] text-slate-300 pointer-events-none">
+    <span><strong class="text-sky-300 mono">WASD</strong> Move</span>
+    <span class="text-slate-600">•</span>
+    <span><strong class="text-sky-300 mono">Q/E</strong> Down/Up</span>
+    <span class="text-slate-600">•</span>
+    <span><strong class="text-amber-300">Click/Drag Shelf</strong> Move (<span class="mono">R</span> Rotate)</span>
+    <span class="text-slate-600">•</span>
+    <span><strong class="text-slate-200">Drag</strong> Orbit</span>
+  </div>
+
+  <!-- Right Collapsible Controls Sidebar (Hidden by default so viewport stays wide open during Movie Tour / Profile Sim) -->
+  <aside id="control-panel" class="fixed top-16 right-2.5 bottom-20 w-[320px] max-w-[92vw] z-30 glass-panel rounded-2xl flex flex-col overflow-hidden hidden">
+    <!-- Tabs -->
+    <div class="grid grid-cols-3 border-b border-slate-700/70 bg-slate-900/60 p-1 gap-1">
+      <button id="tab-stairs" onclick="switchTab('stairs')" class="py-1.5 text-xs font-semibold rounded-lg bg-sky-500/25 text-sky-200 border border-sky-500/40">
+        Stairs &amp; Cove
+      </button>
+      <button id="tab-shop" onclick="switchTab('shop')" class="py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-slate-200">
+        Shop &amp; Shelves
+      </button>
+      <button id="tab-cutlist" onclick="switchTab('cutlist')" class="py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-slate-200">
+        Math &amp; Cuts
+      </button>
+    </div>
+
+    <!-- Tab Body -->
+    <div class="flex-1 overflow-y-auto slim-scroll p-3.5 space-y-4 text-xs">
+      <!-- TAB 1: STAIRS & COVE -->
+      <div id="panel-stairs" class="space-y-3.5">
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-sky-300">Staircase &amp; Right Wall</span>
+            <span id="val-run-badge" class="mono text-[10px] text-emerald-300">Run: 140" (No Landing)</span>
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Upper Landing Depth</span>
+              <span id="val-landing" class="mono text-emerald-300">0" (Removed)</span>
+            </div>
+            <input id="input-landing" type="range" min="0" max="36" step="1" value="0" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Joist + Floor Thickness</span>
+              <span id="val-joist" class="mono text-sky-300">11"</span>
+            </div>
+            <input id="input-joist" type="range" min="8" max="16" step="0.5" value="11" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Riser Count (Steps)</span>
+              <span id="val-risers" class="mono text-sky-300">16 Risers</span>
+            </div>
+            <input id="input-risers" type="range" min="14" max="18" step="1" value="16" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Right Drywall/Wood Wall Length</span>
+              <span id="val-part-len" class="mono text-sky-300">111"</span>
+            </div>
+            <input id="input-part-len" type="range" min="60" max="145" step="1" value="111" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Wall Cutaway Opacity</span>
+              <span id="val-wall-op" class="mono text-sky-300">45%</span>
+            </div>
+            <input id="input-wall-op" type="range" min="10" max="100" step="5" value="45" />
+          </div>
+        </div>
+
+        <!-- Upstairs Cove & Optional Shower Mod (OFF by default) -->
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-cyan-500/35 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-cyan-300">Upstairs Cove &amp; Cutout</span>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="chk-shower-seat" type="checkbox" class="accent-cyan-400" />
+              <span class="text-[11px] font-semibold text-slate-300">Shower Mod</span>
+            </label>
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Total Ceiling Cutout (from Door)</span>
+              <span id="val-cove-open" class="mono text-cyan-300">109"</span>
+            </div>
+            <input id="input-cove-open" type="range" min="60" max="140" step="1" value="109" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Optional Shower Seat Depth</span>
+              <span id="val-bench-depth" class="mono text-cyan-300">20"</span>
+            </div>
+            <input id="input-bench-depth" type="range" min="12" max="32" step="1" value="20" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Optional Shower Seat Height</span>
+              <span id="val-bench-height" class="mono text-cyan-300">18"</span>
+            </div>
+            <input id="input-bench-height" type="range" min="14" max="24" step="1" value="18" />
+          </div>
+        </div>
+
+        <!-- Hardware & Visibility Toggles -->
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2">
+          <span class="font-semibold text-slate-200 block mb-1">Hardware &amp; Visual Aids</span>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="text-slate-300">Highlight Inside 3/8" Bolts</span>
+            <input id="chk-bolts" type="checkbox" class="accent-amber-400" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="text-slate-300">4" Code Riser Blocker Bars</span>
+            <input id="chk-riser-bars" type="checkbox" checked class="accent-sky-400" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="text-slate-300">Show Basement Ceiling Deck</span>
+            <input id="chk-ceiling" type="checkbox" checked class="accent-sky-400" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="text-slate-300">Show 3D Dimension Callouts</span>
+            <input id="chk-dims" type="checkbox" checked class="accent-sky-400" />
+          </label>
+        </div>
+      </div>
+
+      <!-- TAB 2: SHOP & SHELVES -->
+      <div id="panel-shop" class="space-y-3.5 hidden">
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-emerald-300">Doors (All Open by Default)</span>
+            <button onclick="openAllDoors()" class="px-2 py-0.5 rounded bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 border border-emerald-500/40 text-[10px] font-semibold">
+              Open All
+            </button>
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">Roll-Up Garage Doors Open %</span>
+              <span id="val-rollup" class="mono text-sky-300">100%</span>
+            </div>
+            <input id="input-rollup" type="range" min="0" max="100" step="5" value="100" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">36" Right Exterior Metal Door</span>
+              <span id="val-ext-door" class="mono text-sky-300">105°</span>
+            </div>
+            <input id="input-ext-door" type="range" min="0" max="115" step="5" value="105" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">36" Door Offset from Front</span>
+              <span id="val-ext-pos" class="mono text-sky-300">16"</span>
+            </div>
+            <input id="input-ext-pos" type="range" min="8" max="96" step="2" value="16" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">76" Under-Stair Double Door</span>
+              <span id="val-dbl-door" class="mono text-sky-300">90°</span>
+            </div>
+            <input id="input-dbl-door" type="range" min="0" max="110" step="5" value="90" />
+          </div>
+
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">28" Upstairs Door (Swings Out)</span>
+              <span id="val-up-door" class="mono text-sky-300">95°</span>
+            </div>
+            <input id="input-up-door" type="range" min="0" max="110" step="5" value="95" />
+          </div>
+
+          <label class="flex items-center justify-between cursor-pointer pt-1">
+            <span class="text-slate-300">Upstairs Door Swings Outward</span>
+            <input id="chk-up-outward" type="checkbox" checked class="accent-emerald-400" />
+          </label>
+        </div>
+
+        <!-- CNC & Movable Shelves -->
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2.5">
+          <span class="font-semibold text-amber-300 block">CNC Table &amp; Empty Pallet Racks</span>
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-slate-300">CNC Clearance to Steps</span>
+              <span id="val-cnc-gap" class="mono text-sky-300">36"</span>
+            </div>
+            <input id="input-cnc-gap" type="range" min="18" max="60" step="1" value="36" />
+          </div>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="text-slate-300">Show 5'×5' CNC Plasma Table</span>
+            <input id="chk-cnc" type="checkbox" checked class="accent-sky-400" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="text-slate-300">Show 3 Click-to-Move Racks</span>
+            <input id="chk-shelves" type="checkbox" checked class="accent-amber-400" />
+          </label>
+
+          <div class="pt-1 border-t border-slate-700/70 space-y-2">
+            <div id="selected-shelf-info" class="mono text-[11px] text-amber-200 bg-slate-800/80 px-2 py-1.5 rounded-lg border border-slate-700">
+              Click any rack in 3D to drag it
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button onclick="rotateSelectedShelf()" class="py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 font-semibold">
+                Rotate 90° (R)
+              </button>
+              <button onclick="resetShelves()" class="py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-medium">
+                Reset Racks
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: MATH & CUT LIST -->
+      <div id="panel-cutlist" class="space-y-3 hidden">
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-1.5 mono text-[11px]">
+          <div class="font-sans font-semibold text-sky-300 text-xs mb-1">Exact Laser Spec Summary</div>
+          <div class="flex justify-between"><span class="text-slate-400">Room Interior:</span><span>404" × 290" × 111"</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Total Floor Rise:</span><span id="stat-rise" class="text-sky-300">122.0"</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Horizontal Run:</span><span id="stat-run" class="text-emerald-300">140.0" (No Landing)</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Step Rise / Run:</span><span id="stat-step" class="text-emerald-300">7.63" / 9.33"</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Stringer Length:</span><span id="stat-stringer" class="text-amber-300">185.7" (15' 6")</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Pitch Angle:</span><span id="stat-angle" class="text-emerald-300">41.1° (Gentler!)</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Upstairs Cove:</span><span>43"W × 115"D × 92"H</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Upper Landing:</span><span id="stat-landing">0" (Door Swings Out)</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Ceiling Cutout:</span><span id="stat-bench-clear" class="text-cyan-300">109" Open (No Shower Mod)</span></div>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-1.5 text-[11px] text-slate-300">
+          <div class="font-semibold text-amber-300 text-xs mb-1">Carpentry BOM (All-Black Stairs)</div>
+          <p>• <strong>2× Uncut 2x12 × 16'</strong> stringers (all black, 15' 6" cut — fits a single 16' board with zero splice!).</p>
+          <p>• <strong id="bom-treads">15×</strong> <strong>32.5"</strong> black metal bar-grating treads bolted from inside.</p>
+          <p>• <strong id="bom-bolts">60×</strong> <strong>3/8" × 2.5"</strong> zinc carriage bolts + locknuts + washers.</p>
+          <p>• <strong>2×</strong> Simpson LSCZ adjustable stringer connectors at top rim joist.</p>
+          <p>• <strong>No Landing + Out-Swing Door:</strong> Adds +29" run, drops pitch from 45.8° to 41.1°, and eliminates the shower mod.</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Movie Tour Bottom HUD -->
+  <div id="movie-hud" class="fixed bottom-3 left-3 z-20 glass-panel rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center gap-3 max-w-[92vw] hidden">
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="font-bold text-xs tracking-wide text-emerald-300 uppercase">Steadycam Tour</span>
+      <span id="tour-stage-label" class="mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">
+        Garage Entry
+      </span>
+      <span id="tour-auto-badge" class="mono text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40">
+        Auto-Loop: Next → 5× 6ft Sim
+      </span>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button id="btn-tour-pause" onclick="toggleTourPause()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600">
+        Pause
+      </button>
+      <button id="btn-tour-speed" onclick="cycleTourSpeed()" class="mono px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-600">
+        1.0x
+      </button>
+      <button onclick="startProfileSim(false)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40">
+        6ft Profile Sim
+      </button>
+      <button onclick="exitTour()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-500/40">
+        Exit
+      </button>
+    </div>
+  </div>
+
+  <!-- 6ft Profile Head-Clearance Sim Bottom HUD -->
+  <div id="profile-hud" class="fixed bottom-3 left-3 z-20 glass-panel rounded-2xl px-3.5 py-2.5 space-y-2 max-w-[94vw] sm:max-w-[700px] hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+        <span class="font-bold text-xs tracking-wide text-amber-300 uppercase">6' 0" Profile Sim</span>
+        <span id="profile-loop-badge" class="mono text-[11px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-500/40">
+          Loop 1 / 5
+        </span>
+        <span id="profile-clearance-badge" class="mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+          Head Clear: +39.0"
+        </span>
+        <span id="profile-collision-badge" class="mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
+          COLLISION: CLEAR (0 Hits)
+        </span>
+        <span id="profile-slowmo-badge" class="mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800/90 text-slate-300 border border-slate-600 transition-colors">
+          1.00x
+        </span>
+      </div>
+      <span id="profile-step-info" class="mono text-[11px] text-slate-300">Approach</span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btn-seat-toggle" onclick="toggleShowerSeat()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600">
+        Shower Mod: OFF
+      </button>
+      <button id="btn-walker-play" onclick="toggleWalkerPlay()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40">
+        Pause
+      </button>
+      <div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/75 border border-slate-700/80 min-w-[165px]">
+        <button id="btn-walker-speed" onclick="cycleWalkerSpeed()" title="Click to cycle 0.5x / 1.0x / 1.5x or drag slider" class="mono text-[11px] font-semibold text-sky-300 hover:text-sky-200 whitespace-nowrap">
+          Speed <span id="val-walker-speed">1.00x</span>
+        </button>
+        <input id="input-walker-speed" type="range" min="0.25" max="2.0" step="0.05" value="1.0" class="w-20" />
+      </div>
+      <div class="flex-1 min-w-[125px] flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/55 border border-slate-700/60">
+        <span class="mono text-[10px] text-slate-400">Scrub</span>
+        <input id="input-walker-scrub" type="range" min="0" max="100" step="0.5" value="0" />
+      </div>
+      <button onclick="startWalkthroughTour(true)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-200 border border-emerald-500/40">
+        ▶ Movie Tour
+      </button>
+      <button onclick="exitProfileSim(true)" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600">
+        Exit
+      </button>
+    </div>
+  </div>
+
+  <!-- On-Screen Touch/Mouse WASD + Q/E Nav Pad -->
+  <div class="fixed bottom-3 right-3 z-20 glass-panel rounded-xl p-1.5 flex flex-col gap-1 items-center">
+    <div class="flex gap-1">
+      <button class="nav-btn" data-key="q" title="Move Down (Q)">Q</button>
+      <button class="nav-btn" data-key="w" title="Move Forward (W)">W</button>
+      <button class="nav-btn" data-key="e" title="Move Up (E)">E</button>
+    </div>
+    <div class="flex gap-1">
+      <button class="nav-btn" data-key="a" title="Move Left (A)">A</button>
+      <button class="nav-btn" data-key="s" title="Move Back (S)">S</button>
+      <button class="nav-btn" data-key="d" title="Move Right (D)">D</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // GLOBAL CONSTANTS, MEASURED STATE & RUNTIME CONTROLLERS
+    // =========================================================================
+    const INCH = 1 / 12;
+
+    const state = {
+      // Exact Laser-Measured Basement Shell
+      roomLengthIn: 404,
+      roomWidthIn: 290,
+      ceilingHeightIn: 111,
+      joistFloorIn: 11,
+
+      // Centered Structural Columns & Rear Cross Beam
+      poleSizeIn: 8,
+      pole1ZIn: 125,
+      poleSpacingIn: 146,
+      rearBeamFromBackIn: 84,
+
+      // Left-Wall Staircase Envelope & Uncut 2x12 Stringers
+      frontToStepsIn: 119,
+      stepsToBackIn: 174,
+      doorWallZIn: 259,       // Fixed upstairs door wall (404 - 174 + 29 = 259")
+      treadWidthIn: 32.5,
+      stringerThickIn: 1.5,
+      numRisers: 16,
+      partitionWallLenIn: 111,
+
+      // Upstairs Two-Story Cove (Landing removed -> 0", Door swings OUT -> No Shower Mod needed!)
+      upstairsWidthIn: 43,
+      upstairsDepthIn: 115,
+      upstairsHeightIn: 92,
+      landingDepthIn: 0,
+      stepCoveOpeningIn: 109,
+      enableShowerSeat: false,
+      showerBenchDepthIn: 20,
+      showerBenchHeightIn: 18,
+      showerBenchThickIn: 4,
+
+      // Doors (All Fully Open on Load; 28" Upstairs Door Swings OUT away from stairs)
+      rollUpOpenPct: 100,
+      doubleDoorWIn: 76,
+      brickToBackIn: 94,
+      doubleDoorAngleDeg: 90,
+      extDoorFromFrontIn: 16,
+      extDoorAngleDeg: 105,
+      upstairsDoorWIn: 28,
+      upstairsDoorAngleDeg: 95,
+      upstairsDoorOutward: true,
+      cncClearanceIn: 36,
+      wallOpacity: 0.45,
+      highlightBolts: false,
+      showRiserBars: true,
+      showCeiling: true,
+      showDims: true,
+      showCnc: true,
+      showShelves: true,
+      showWalker: false
+    };
+
+    // Measured Empty Pallet Racks (Click & Drag to Move, Press R to Rotate)
+    const defaultShelves = [
+      { id: 'back-1', label: 'Back Rack #1 (100"×2\'×8\')', lenIn: 100, depIn: 24, hIn: 96, xIn: 68, zIn: 389, rotY: 0 },
+      { id: 'back-2', label: 'Back Rack #2 (100"×2\'×8\')', lenIn: 100, depIn: 24, hIn: 96, xIn: 176, zIn: 389, rotY: 0 },
+      { id: 'right-1', label: 'Right Rack (150"×3\'×8\')', lenIn: 150, depIn: 36, hIn: 96, xIn: 20, zIn: 222, rotY: Math.PI / 2 }
+    ];
+    let shelves = JSON.parse(JSON.stringify(defaultShelves));
+
+    // Steadycam Movie Tour State
+    const tourState = {
+      active: false,
+      paused: false,
+      t: 0,
+      durationSec: 18,
+      speedMult: 1.0,
+      posCurve: null,
+      lookCurve: null
+    };
+
+    // 6' 0" Profile Head-Clearance Walker State
+    const walkerState = {
+      profileMode: false,
+      playing: true,
+      progress: 0,
+      speedMult: 1.0,
+      slowMoFactor: 1.0,
+      criticalZ: 12.5,
+      lastCrownZ: 8.0,
+      savedOpacity: 0.45,
+      rig: null,
+      clearLine: null,
+      clearCap: null,
+      clearLineMat: null,
+      collisionRing: null,
+      collisionRingMat: null,
+      headLabel: null,
+      isColliding: false,
+      hitCount: 0
+    };
+
+    // Baked Startup Auto-Loop (Movie Tour -> 5x 6ft Profile Sim -> Movie Tour)
+    const autoLoopState = {
+      enabled: true,
+      profileLoopsDone: 0,
+      profileLoopsTarget: 5
+    };
+
+    // Three.js Scene & Interactive Picking Globals
+    let scene, camera, renderer, controls, materials;
+    let buildingGroup, steelBeamGroup, stairGroup, cncGroup, rackGroup, dimGroup, walkerGroup;
+    let floatingLabels = [];
+    let shelfHitMeshes = [];
+    let shelfGroupMap = {};
+    let overheadColliders = [];
+    let mainRightCeilMesh = null;
+
+    let selectedShelfId = null;
+    let draggingShelfId = null;
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const intersectPt = new THREE.Vector3();
+    const dragOffset = new THREE.Vector3();
+
+    const pressedKeys = {};
+    let lastFrameTime = performance.now();
+
+    // =========================================================================
+    // PROCEDURAL TEXTURES (DARK SHINY EPOXY FLOOR & SHOWER TILE)
+    // =========================================================================
+    function makeGreyEpoxyTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#262c34';
+      ctx.fillRect(0, 0, 256, 256);
+      const flakeColors = ['#475569', '#64748b', '#1e293b', '#0f172a', '#94a3b8'];
+      for (let i = 0; i < 2600; i++) {
+        ctx.fillStyle = flakeColors[i % flakeColors.length];
+        ctx.globalAlpha = 0.22 + Math.random() * 0.20;
+        const s = 1 + Math.random() * 2.2;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, s, s);
+      }
+      ctx.globalAlpha = 1.0;
+      ctx.strokeStyle = 'rgba(15,23,42,0.32)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0, 0, 256, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 11);
+      return tex;
+    }
+
+    function makeCmuBlockTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#7c848e';
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = 'rgba(55,65,81,0.38)';
+      ctx.lineWidth = 2.5;
+      const rows = 4, cols = 4;
+      const rh = 128 / rows, cw = 256 / cols;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (cw / 2);
+        for (let col = -1; col <= cols; col++) {
+          ctx.strokeRect(col * cw + offset, r * rh, cw, rh);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 3.5);
+      return tex;
+    }
+
+    function makeShowerTileTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      const rows = 8, cols = 4;
+      const rh = 256 / rows, cw = 256 / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw / 2);
+        for (let col = -1; col <= cols; col++) {
+          ctx.strokeRect(col * cw + off, r * rh, cw, rh);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 3);
+      return tex;
+    }
+
+    // =========================================================================
+    // THREE.JS INITIALIZATION
+    // =========================================================================
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+      scene.fog = new THREE.Fog(0x0f172a, 55, 130);
+
+      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.12, 240);
+      camera.position.set(12, 7, -10);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.maxDistance = 85;
+      controls.minDistance = 2;
+
+      // Cancel auto-tour when user interacts manually with camera
+      controls.addEventListener('start', () => {
+        if (tourState.active) {
+          exitTour();
+        } else if (walkerState.profileMode && autoLoopState.enabled) {
+          autoLoopState.enabled = false;
+          const lBadge = document.getElementById('profile-loop-badge');
+          if (lBadge) lBadge.textContent = 'Manual Inspect';
+        }
+      });
+
+      // Workshop Studio Lighting (calibrated for dark grey walls, dark epoxy & black stairs)
+      const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.08);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+      dirLight.position.set(18, 28, -14);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 85;
+      dirLight.shadow.camera.left = -28;
+      dirLight.shadow.camera.right = 28;
+      dirLight.shadow.camera.top = 28;
+      dirLight.shadow.camera.bottom = -28;
+      scene.add(dirLight);
+
+      // Shop Overhead Fill Point Lights (give crisp reflections on darker shiny epoxy & black metal stairs)
+      const shopLight1 = new THREE.PointLight(0xf8fafc, 0.90, 36);
+      shopLight1.position.set(10, 8.6, 10);
+      scene.add(shopLight1);
+
+      const shopLight2 = new THREE.PointLight(0xf8fafc, 0.85, 36);
+      shopLight2.position.set(16, 8.6, 24);
+      scene.add(shopLight2);
+
+      const stairLight = new THREE.PointLight(0xe0f2fe, 0.95, 24);
+      stairLight.position.set(22, 11.5, 16);
+      scene.add(stairLight);
+
+      const upstairsLight = new THREE.PointLight(0xe0f2fe, 0.85, 24);
+      upstairsLight.position.set(22, 16.5, 19);
+      scene.add(upstairsLight);
+
+      // Shared Material Library: Smooth Dark Grey Walls & Ceiling (No Brick), Darker Shiny Epoxy, Natural Wood Studs/Joists, Silver Roll-Ups, All-Black Stairs & Landing
+      const epoxyTex = makeGreyEpoxyTexture();
+      const tileTex = makeShowerTileTexture();
+
+      materials = {
+        concreteFloor: new THREE.MeshPhysicalMaterial({
+          map: epoxyTex,
+          color: 0x454d58,
+          roughness: 0.12,
+          metalness: 0.24,
+          clearcoat: 0.96,
+          clearcoatRoughness: 0.07,
+          reflectivity: 0.95
+        }),
+        exteriorApron: new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.88 }),
+        cmuSolid: new THREE.MeshStandardMaterial({ color: 0x3a404a, roughness: 0.78 }),
+        cmuCutaway: new THREE.MeshStandardMaterial({ color: 0x3a404a, roughness: 0.78, transparent: true, opacity: state.wallOpacity, depthWrite: false }),
+        drywallPainted: new THREE.MeshStandardMaterial({ color: 0x3d434e, roughness: 0.76, transparent: true, opacity: state.wallOpacity, side: THREE.DoubleSide, depthWrite: false }),
+        partitionWall: new THREE.MeshStandardMaterial({ color: 0x383e48, roughness: 0.76, transparent: true, opacity: Math.min(0.95, state.wallOpacity + 0.08), side: THREE.DoubleSide, depthWrite: false }),
+        ceilingDrywall: new THREE.MeshStandardMaterial({ color: 0x323842, roughness: 0.82, transparent: true, opacity: 0.62, side: THREE.DoubleSide }),
+        upstairsFloor: new THREE.MeshStandardMaterial({ color: 0x15181e, roughness: 0.46, metalness: 0.20 }),
+        sprayFoam: new THREE.MeshStandardMaterial({ color: 0xcfa46e, roughness: 0.74 }),
+        woodStringer: new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.42, metalness: 0.22 }),
+        woodStud: new THREE.MeshStandardMaterial({ color: 0xd9b37c, roughness: 0.72 }),
+        woodJoist: new THREE.MeshStandardMaterial({ color: 0xcba068, roughness: 0.70 }),
+        galvSteel: new THREE.MeshStandardMaterial({ color: 0x171b21, roughness: 0.36, metalness: 0.62 }),
+        diamondNosing: new THREE.MeshStandardMaterial({ color: 0x242a33, roughness: 0.30, metalness: 0.72 }),
+        darkSteel: new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.40, metalness: 0.75 }),
+        blackBeam: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.82 }),
+        rollDoor: new THREE.MeshStandardMaterial({ color: 0xdce4ee, roughness: 0.22, metalness: 0.86 }),
+        metalDoor: new THREE.MeshStandardMaterial({ color: 0x4b535e, roughness: 0.42, metalness: 0.62 }),
+        metalDoorFrame: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.50, metalness: 0.70 }),
+        glassLite: new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.15, metalness: 0.20, transparent: true, opacity: 0.48 }),
+        boltNormal: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.90 }),
+        boltHighlight: new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.75, roughness: 0.20 }),
+        riserBar: new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.40, metalness: 0.68 }),
+        safetyYellow: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.50 }),
+        cncBlue: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38, metalness: 0.55 }),
+        cncWater: new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.20, metalness: 0.25, transparent: true, opacity: 0.75 }),
+        plasmaGlow: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+        rackUpright: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45, metalness: 0.55 }),
+        rackUprightSelected: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.45, roughness: 0.35 }),
+        rackBeam: new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.45, metalness: 0.45 }),
+        wireDeck: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.50, metalness: 0.70 }),
+        walkerShirt: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 }),
+        walkerPants: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 }),
+        walkerSkin: new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.60 }),
+        walkerSkinHit: new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.65, roughness: 0.40 }),
+        walkerBoot: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 }),
+        walkerHair: new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.85 }),
+        walkerOutline: new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.BackSide }),
+        showerTile: new THREE.MeshStandardMaterial({ map: tileTex, color: 0xe0f2fe, roughness: 0.35, metalness: 0.05, transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
+        showerBenchTop: new THREE.MeshStandardMaterial({ map: tileTex, color: 0xbae6fd, roughness: 0.25, metalness: 0.10 }),
+        showerGlass: new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }),
+        chrome: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.12, metalness: 0.96 }),
+        upsideDownTrim: new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      };
+
+      // Master Scene Groups
+      buildingGroup = new THREE.Group();
+      steelBeamGroup = new THREE.Group();
+      stairGroup = new THREE.Group();
+      cncGroup = new THREE.Group();
+      rackGroup = new THREE.Group();
+      dimGroup = new THREE.Group();
+      walkerGroup = new THREE.Group();
+      scene.add(buildingGroup, steelBeamGroup, stairGroup, cncGroup, rackGroup, dimGroup, walkerGroup);
+
+      // Pointer Events for Click-and-Drag Movable Shelves
+      const domEl = renderer.domElement;
+      domEl.addEventListener('pointerdown', onPointerDown);
+      domEl.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    // =========================================================================
+    // PROFILE X-RAY OPACITY HELPER (GHOSTS EVERYTHING SO 6'0" OUTLINE POPS)
+    // =========================================================================
+    function applyProfileMaterialOpacity(isProfile) {
+      if (!materials) return;
+
+      // Walls & Ceiling
+      materials.cmuCutaway.opacity = isProfile ? 0.06 : state.wallOpacity;
+      materials.drywallPainted.opacity = isProfile ? 0.08 : state.wallOpacity;
+      materials.partitionWall.opacity = isProfile ? 0.06 : Math.min(0.95, state.wallOpacity + 0.08);
+      materials.ceilingDrywall.opacity = isProfile ? 0.16 : 0.62;
+
+      materials.cmuSolid.transparent = isProfile;
+      materials.cmuSolid.opacity = isProfile ? 0.16 : 1.0;
+      materials.cmuSolid.depthWrite = !isProfile;
+
+      // Framing, Stringers, Treads & Landing (semi-transparent so boots/legs/torso outline stay 100% visible)
+      const ghostSpecs = [
+        [materials.woodStud, 0.12],
+        [materials.woodJoist, 0.24],
+        [materials.woodStringer, 0.22],
+        [materials.galvSteel, 0.32],
+        [materials.diamondNosing, 0.36],
+        [materials.riserBar, 0.22],
+        [materials.darkSteel, 0.24],
+        [materials.upstairsFloor, 0.22],
+        [materials.metalDoor, 0.18],
+        [materials.metalDoorFrame, 0.18],
+        [materials.rollDoor, 0.12],
+        [materials.cncBlue, 0.16],
+        [materials.rackUpright, 0.12],
+        [materials.rackBeam, 0.12],
+        [materials.wireDeck, 0.10],
+        [materials.concreteFloor, 0.42]
+      ];
+      ghostSpecs.forEach(([mat, profOp]) => {
+        if (!mat) return;
+        mat.transparent = isProfile;
+        mat.opacity = isProfile ? profOp : 1.0;
+        mat.depthWrite = !isProfile;
+        mat.needsUpdate = true;
+      });
+      materials.cmuSolid.needsUpdate = true;
+
+      // Brighten the 6' 0" walker slightly in Profile Sim for crisp contrast
+      materials.walkerShirt.emissive.setHex(isProfile ? 0x0369a1 : 0x000000);
+      materials.walkerShirt.emissiveIntensity = isProfile ? 0.45 : 0;
+      materials.walkerPants.emissive.setHex(isProfile ? 0x1e293b : 0x000000);
+      materials.walkerPants.emissiveIntensity = isProfile ? 0.45 : 0;
+      materials.walkerSkin.emissive.setHex(isProfile ? 0x92400e : 0x000000);
+      materials.walkerSkin.emissiveIntensity = isProfile ? 0.25 : 0;
+    }
+
+    // =========================================================================
+    // SCENE GROUP, LABEL & 3D COMPONENT HELPERS
+    // =========================================================================
+    function clearGroup(group) {
+      if (!group) return;
+      while (group.children.length > 0) {
+        group.remove(group.children[0]);
+      }
+    }
+
+    function clearFloatingLabels() {
+      const layer = document.getElementById('labels-layer');
+      if (layer) layer.innerHTML = '';
+      floatingLabels = [];
+      if (walkerState) walkerState.headLabel = null;
+    }
+
+    function registerFloatingLabel(text, pos, tone = 'sky') {
+      const layer = document.getElementById('labels-layer');
+      const el = document.createElement('div');
+      el.className = `dim-label dim-${tone}`;
+      el.textContent = text;
+      if (layer) layer.appendChild(el);
+      const item = { el, pos: pos.clone() };
+      floatingLabels.push(item);
+      return item;
+    }
+
+    function addDimensionLine(p1, p2, colorHex = 0x38bdf8) {
+      const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85 });
+      const geom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+      dimGroup.add(new THREE.Line(geom, mat));
+
+      // Small perpendicular end ticks for crisp architectural look
+      const tickLen = 0.22;
+      const tickGeom1 = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(p1.x, p1.y, p1.z - tickLen),
+        new THREE.Vector3(p1.x, p1.y, p1.z + tickLen)
+      ]);
+      const tickGeom2 = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(p2.x, p2.y, p2.z - tickLen),
+        new THREE.Vector3(p2.x, p2.y, p2.z + tickLen)
+      ]);
+      dimGroup.add(new THREE.Line(tickGeom1, mat), new THREE.Line(tickGeom2, mat));
+    }
+
+    // Builds one 32.5" metal bar-grating stair tread with diamond nosing & inside 3/8" carriage bolts
+    function createBarGratingTread(w, d, stringerT) {
+      const grp = new THREE.Group();
+      const barH = 1.25 * INCH;
+      const endPlateH = 2.5 * INCH;
+      const endPlateT = 0.25 * INCH;
+
+      // Left & Right 2.5" steel mounting end-plates
+      [-w / 2 + endPlateT / 2, w / 2 - endPlateT / 2].forEach(ex => {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(endPlateT, endPlateH, d), materials.galvSteel);
+        plate.position.set(ex, -endPlateH / 2, 0);
+        plate.castShadow = true;
+        grp.add(plate);
+      });
+
+      // Front diamond-plate slip-resistant nosing (faces -Z where foot steps up)
+      const nosingD = 1.15 * INCH;
+      const nosing = new THREE.Mesh(new THREE.BoxGeometry(w, barH, nosingD), materials.diamondNosing);
+      nosing.position.set(0, -barH / 2, -d / 2 + nosingD / 2);
+      nosing.castShadow = true;
+      grp.add(nosing);
+
+      // Parallel steel bearing bars spanning width
+      const numBars = 8;
+      const barT = 0.22 * INCH;
+      for (let i = 0; i < numBars; i++) {
+        const frac = (i + 1) / (numBars + 0.5);
+        const bz = -d / 2 + nosingD + frac * (d - nosingD - 0.04);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(w - endPlateT * 2, barH, barT), materials.galvSteel);
+        bar.position.set(0, -barH / 2, bz);
+        grp.add(bar);
+      }
+
+      // Perpendicular twisted cross-rods
+      const numCross = 6;
+      for (let j = 0; j < numCross; j++) {
+        const cx = -w / 2 + ((j + 1) / (numCross + 1)) * w;
+        const rod = new THREE.Mesh(new THREE.BoxGeometry(0.18 * INCH, 0.25 * INCH, d - nosingD), materials.galvSteel);
+        rod.position.set(cx, -0.25 * INCH, nosingD / 2);
+        grp.add(rod);
+      }
+
+      // 4× 3/8" carriage bolts through uncut 2x12 wood stringers, bolted from the inside
+      const boltMat = state.highlightBolts ? materials.boltHighlight : materials.boltNormal;
+      const boltLen = stringerT + endPlateT + 0.08;
+      const boltY = -1.45 * INCH;
+      [-1, 1].forEach(side => {
+        [-d * 0.26, d * 0.26].forEach(bz => {
+          // Horizontal bolt shank passing through stringer & tread end-plate
+          const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, boltLen, 8), boltMat);
+          shank.rotation.z = Math.PI / 2;
+          shank.position.set(side * (w / 2 + stringerT / 2 - 0.01), boltY, bz);
+          grp.add(shank);
+
+          // Domed carriage head on outside of stringer
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), boltMat);
+          head.scale.set(0.45, 1, 1);
+          head.position.set(side * (w / 2 + stringerT + 0.01), boltY, bz);
+          grp.add(head);
+
+          // Hex locknut + washer bolted on the inside of the tread end-plate
+          const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 6), boltMat);
+          nut.rotation.z = Math.PI / 2;
+          nut.position.set(side * (w / 2 - endPlateT - 0.025), boltY, bz);
+          grp.add(nut);
+        });
+      });
+
+      return grp;
+    }
+
+    // Builds the 76" × 80" industrial metal double door along the left brick wall (X = W)
+    function createIndustrialDoubleDoor(w, h, angleDeg) {
+      const grp = new THREE.Group();
+      const frameT = 0.22;
+      const leafW = w / 2 - 0.04;
+      const leafT = 0.16;
+
+      // Steel Perimeter Door Frame
+      [-w / 2, w / 2].forEach(fz => {
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.74, h, frameT), materials.metalDoorFrame);
+        jamb.position.set(0, h / 2, fz);
+        grp.add(jamb);
+      });
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.74, frameT, w + frameT), materials.metalDoorFrame);
+      head.position.set(0, h + frameT / 2, 0);
+      grp.add(head);
+
+      const rad = THREE.MathUtils.degToRad(angleDeg);
+
+      // Build Left & Right Metal Leaves swinging outward (+X) so basement walkway stays clear
+      [-1, 1].forEach(side => {
+        const pivot = new THREE.Group();
+        pivot.position.set(0.28, 0, side * (w / 2 - 0.04));
+        pivot.rotation.y = -side * rad;
+
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafT, h - 0.08, leafW), materials.metalDoor);
+        leaf.position.set(0, (h - 0.08) / 2, -side * (leafW / 2));
+        leaf.castShadow = true;
+        pivot.add(leaf);
+
+        // Wired-glass upper vision lite
+        const lite = new THREE.Mesh(new THREE.BoxGeometry(leafT + 0.03, 1.85, 0.72), materials.glassLite);
+        lite.position.set(0, h * 0.68, -side * (leafW * 0.56));
+        pivot.add(lite);
+
+        // Silver panic crash bar on interior (-X) face
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, leafW * 0.72), materials.chrome);
+        bar.position.set(-leafT / 2 - 0.05, 3.15, -side * (leafW * 0.5));
+        pivot.add(bar);
+
+        grp.add(pivot);
+      });
+
+      return grp;
+    }
+
+    // Builds the 36" × 80" outward-opening commercial metal entrance door on the right wall (X = 0)
+    function createRightWallExteriorDoor(w, h, angleDeg) {
+      const grp = new THREE.Group();
+      const frameT = 0.20;
+      const leafT = 0.15;
+
+      // Exterior Concrete Entry Stoop outside the right wall (-X)
+      const stoop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, w + 1.4), materials.exteriorApron);
+      stoop.position.set(-2.2, -0.08, 0);
+      stoop.receiveShadow = true;
+      grp.add(stoop);
+
+      // Steel Door Frame
+      [-w / 2, w / 2].forEach(fz => {
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.74, h, frameT), materials.metalDoorFrame);
+        jamb.position.set(0, h / 2, fz);
+        grp.add(jamb);
+      });
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.74, frameT, w + frameT), materials.metalDoorFrame);
+      head.position.set(0, h + frameT / 2, 0);
+      grp.add(head);
+
+      // Door Leaf hinged on front jamb (-Z), swinging outward to exterior (-X)
+      const pivot = new THREE.Group();
+      pivot.position.set(-0.28, 0, -w / 2 + 0.05);
+      pivot.rotation.y = -THREE.MathUtils.degToRad(angleDeg);
+
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafT, h - 0.08, w - 0.10), materials.metalDoor);
+      leaf.position.set(0, (h - 0.08) / 2, (w - 0.10) / 2);
+      leaf.castShadow = true;
+      pivot.add(leaf);
+
+      // Commercial lever handle on both sides
+      [-0.14, 0.14].forEach(hx => {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.42), materials.chrome);
+        handle.position.set(hx, 3.15, w - 0.48);
+        pivot.add(handle);
+      });
+
+      grp.add(pivot);
+      return grp;
+    }
+
+    // Builds the 5' × 5' blue steel CNC plasma cutter table with water bed, slats, gantry & torch
+    function createCncPlasmaTable() {
+      const grp = new THREE.Group();
+      const sz = 5.0;
+      const bedY = 2.85;
+      const legT = 0.22;
+
+      // 4 Blue Steel Legs + Lower Cross Braces
+      [-sz / 2 + 0.2, sz / 2 - 0.2].forEach(lx => {
+        [-sz / 2 + 0.2, sz / 2 - 0.2].forEach(lz => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(legT, bedY, legT), materials.cncBlue);
+          leg.position.set(lx, bedY / 2, lz);
+          leg.castShadow = true;
+          grp.add(leg);
+        });
+      });
+
+      // Perimeter Water Pan Frame & Water Surface
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(sz, 0.36, sz), materials.cncBlue);
+      frame.position.set(0, bedY, 0);
+      frame.castShadow = true;
+      grp.add(frame);
+
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(sz - 0.35, sz - 0.35), materials.cncWater);
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(0, bedY + 0.19, 0);
+      grp.add(water);
+
+      // Steel Support Slats across the cutting bed
+      const numSlats = 12;
+      for (let i = 0; i < numSlats; i++) {
+        const szPos = -sz / 2 + 0.35 + (i / (numSlats - 1)) * (sz - 0.7);
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(sz - 0.36, 0.12, 0.04), materials.darkSteel);
+        slat.position.set(0, bedY + 0.18, szPos);
+        grp.add(slat);
+      }
+
+      // Blue Overhead Gantry & Glowing Plasma Torch Head
+      const gantryZ = -0.35;
+      [-sz / 2 - 0.06, sz / 2 + 0.06].forEach(gx => {
+        const riser = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, 0.42), materials.cncBlue);
+        riser.position.set(gx, bedY + 0.52, gantryZ);
+        grp.add(riser);
+      });
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(sz + 0.28, 0.28, 0.28), materials.cncBlue);
+      bridge.position.set(0, bedY + 0.98, gantryZ);
+      grp.add(bridge);
+
+      const torch = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.04, 0.65, 10), materials.darkSteel);
+      torch.position.set(0.45, bedY + 0.65, gantryZ + 0.18);
+      grp.add(torch);
+
+      const glowTip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), materials.plasmaGlow);
+      glowTip.position.set(0.45, bedY + 0.30, gantryZ + 0.18);
+      grp.add(glowTip);
+
+      // Side Control Pedestal
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.6, 10), materials.darkSteel);
+      stand.position.set(-sz / 2 - 0.45, 1.8, -sz / 2 + 0.6);
+      grp.add(stand);
+
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 1.15), materials.darkSteel);
+      screen.position.set(-sz / 2 - 0.45, 3.75, -sz / 2 + 0.6);
+      screen.rotation.z = -0.32;
+      grp.add(screen);
+
+      return grp;
+    }
+
+    // Builds an empty industrial pallet rack (no boxes) with click-and-drag hit volume
+    function createMovableShelfMesh(s) {
+      const grp = new THREE.Group();
+      const len = s.lenIn * INCH;
+      const dep = s.depIn * INCH;
+      const h = s.hIn * INCH;
+      const postT = 0.16;
+
+      grp.position.set(s.xIn * INCH, 0, s.zIn * INCH);
+      grp.rotation.y = s.rotY;
+
+      const uprightMat = (s.id === selectedShelfId) ? materials.rackUprightSelected : materials.rackUpright;
+      const bayCols = s.lenIn >= 120 ? [-len / 2 + postT / 2, 0, len / 2 - postT / 2] : [-len / 2 + postT / 2, len / 2 - postT / 2];
+
+      // Green Vertical Uprights + Side Cross Braces
+      bayCols.forEach(ux => {
+        [-dep / 2 + postT / 2, dep / 2 - postT / 2].forEach(uz => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(postT, h, postT), uprightMat);
+          post.position.set(ux, h / 2, uz);
+          post.castShadow = true;
+          grp.add(post);
+        });
+        // Horizontal end-frame struts
+        [h * 0.25, h * 0.55, h * 0.85].forEach(by => {
+          const brace = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, dep - postT), uprightMat);
+          brace.position.set(ux, by, 0);
+          grp.add(brace);
+        });
+      });
+
+      // 4 Empty Shelf Levels (Orange Load Beams + Steel Wire Mesh Decks, Zero Boxes)
+      const levels = [0.65, h * 0.34, h * 0.63, h * 0.92];
+      levels.forEach(ly => {
+        [-dep / 2 + 0.08, dep / 2 - 0.08].forEach(bz => {
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.24, 0.12), materials.rackBeam);
+          beam.position.set(0, ly, bz);
+          grp.add(beam);
+        });
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(len - 0.16, 0.04, dep - 0.16), materials.wireDeck);
+        deck.position.set(0, ly + 0.12, 0);
+        grp.add(deck);
+      });
+
+      // Transparent Raycast Hit Box for Click-and-Drag Floor Placement
+      const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false });
+      const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(len, h, dep), hitMat);
+      hitMesh.position.set(0, h / 2, 0);
+      hitMesh.userData.shelfId = s.id;
+      grp.add(hitMesh);
+
+      shelfHitMeshes.push(hitMesh);
+      shelfGroupMap[s.id] = grp;
+      return grp;
+    }
+
+    // =========================================================================
+    // MASTER 3D SCENE REBUILD
+    // =========================================================================
+    function rebuildAll() {
+      try {
+        clearGroup(buildingGroup);
+        clearGroup(steelBeamGroup);
+        clearGroup(stairGroup);
+        clearGroup(cncGroup);
+        clearGroup(rackGroup);
+        clearGroup(dimGroup);
+        clearFloatingLabels();
+        shelfHitMeshes = [];
+        shelfGroupMap = {};
+        overheadColliders = [];
+        mainRightCeilMesh = null;
+
+        // Register overhead structural 3D bounding-box collider
+        function addOverheadCollider(name, minX, minY, minZ, maxX, maxY, maxZ) {
+          overheadColliders.push({
+            name,
+            box: new THREE.Box3(
+              new THREE.Vector3(minX, minY, minZ),
+              new THREE.Vector3(maxX, maxY, maxZ)
+            )
+          });
+        }
+
+        // Apply normal or ultra-low X-ray opacities for 6ft Profile Sim
+        applyProfileMaterialOpacity(walkerState.profileMode);
+
+        // Core Dimensions in Feet
+        const W = state.roomWidthIn * INCH;
+        const L = state.roomLengthIn * INCH;
+        const ceilH = state.ceilingHeightIn * INCH;
+        const joistH = state.joistFloorIn * INCH;
+        const riseH = ceilH + joistH;
+        const wallT = 0.65;
+
+        // Stairwell X/Z Coordinates (On LEFT Wall X = W when looking inside from garage)
+        const treadW = state.treadWidthIn * INCH;
+        const stringerT = state.stringerThickIn * INCH;
+        const chaseInnerW = treadW + stringerT * 2;
+        const chaseOuterLeftX = W - chaseInnerW;
+        const chaseCenterX = W - chaseInnerW / 2;
+
+        // Fixed upstairs door wall at 259"; removing the 29" landing extends stair top all the way to 259"!
+        const zStepBottom = state.frontToStepsIn * INCH;
+        const zLandingEnd = state.doorWallZIn * INCH;
+        const landingD = state.landingDepthIn * INCH;
+        const zStepTop = zLandingEnd - landingD;
+        const stairRun = Math.max(4.0, zStepTop - zStepBottom);
+
+        // Upstairs Cove & Optional Shower Geometry
+        const upW = state.upstairsWidthIn * INCH;
+        const upD = state.upstairsDepthIn * INCH;
+        const upH = state.upstairsHeightIn * INCH;
+        const zUpCoveFront = zLandingEnd - upD;
+        const coveLeftX = W - upW;
+
+        const coveOpenD = state.stepCoveOpeningIn * INCH;
+        const zStepCoveFront = Math.max(zStepBottom, zLandingEnd - coveOpenD);
+
+        const benchD = state.enableShowerSeat ? state.showerBenchDepthIn * INCH : 0;
+        const benchH = state.showerBenchHeightIn * INCH;
+        const benchThick = state.showerBenchThickIn * INCH;
+        const benchTopY = riseH + benchH;
+        const benchUnderY = benchTopY - benchThick;
+        const zBenchFront = state.enableShowerSeat
+          ? Math.max(zStepBottom - 0.5, zStepCoveFront - benchD)
+          : zStepCoveFront;
+
+        // =====================================================================
+        // 1. SHINY GREY EPOXY FLOOR & EXTERIOR APRON
+        // =====================================================================
+        const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, L), materials.concreteFloor);
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.position.set(W / 2, 0, L / 2);
+        floorMesh.receiveShadow = true;
+        buildingGroup.add(floorMesh);
+
+        const apron = new THREE.Mesh(new THREE.PlaneGeometry(W + 10, 12), materials.exteriorApron);
+        apron.rotation.x = -Math.PI / 2;
+        apron.position.set(W / 2, -0.02, -6);
+        apron.receiveShadow = true;
+        buildingGroup.add(apron);
+
+        // =====================================================================
+        // 2. PAINTED GREY PERIMETER WALLS, ROLL-UP DOORS, 36" & 76" METAL DOORS
+        // =====================================================================
+        // Rear Wall (Z = L)
+        const rearWall = new THREE.Mesh(new THREE.BoxGeometry(W + wallT * 2, ceilH, wallT), materials.cmuSolid);
+        rearWall.position.set(W / 2, ceilH / 2, L + wallT / 2);
+        rearWall.receiveShadow = true;
+        buildingGroup.add(rearWall);
+
+        // Front Garage Wall (Z = 0) with Two Roll-Up Drum Garage Doors
+        const gDoorW = 9.0;
+        const gDoorH = 8.0;
+        const pierW = 2.6;
+        const sidePierW = (W - gDoorW * 2 - pierW) / 2;
+
+        // Side & Center Piers
+        const pierRight = new THREE.Mesh(new THREE.BoxGeometry(sidePierW, ceilH, wallT), materials.cmuCutaway);
+        pierRight.position.set(sidePierW / 2, ceilH / 2, -wallT / 2);
+        buildingGroup.add(pierRight);
+
+        const pierCenter = new THREE.Mesh(new THREE.BoxGeometry(pierW, ceilH, wallT), materials.cmuCutaway);
+        pierCenter.position.set(W / 2, ceilH / 2, -wallT / 2);
+        buildingGroup.add(pierCenter);
+
+        const pierLeft = new THREE.Mesh(new THREE.BoxGeometry(sidePierW, ceilH, wallT), materials.cmuCutaway);
+        pierLeft.position.set(W - sidePierW / 2, ceilH / 2, -wallT / 2);
+        buildingGroup.add(pierLeft);
+
+        // Front Header above Garage Doors
+        const frontHeaderH = Math.max(0.5, ceilH - gDoorH);
+        const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(W, frontHeaderH, wallT), materials.cmuCutaway);
+        frontHeader.position.set(W / 2, gDoorH + frontHeaderH / 2, -wallT / 2);
+        buildingGroup.add(frontHeader);
+
+        // Two Roll-Up Garage Doors (Drum + Ribbed Steel Curtain)
+        // Two Silver Roll-Up Garage Doors (Silver Drum + Ribbed Silver Steel Curtain)
+        const openFrac = state.rollUpOpenPct / 100;
+        const curtainH = Math.max(0.42, gDoorH * (1 - openFrac));
+        [sidePierW + gDoorW / 2, W - sidePierW - gDoorW / 2].forEach(gx => {
+          const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, gDoorW + 0.4, 16), materials.rollDoor);
+          drum.rotation.z = Math.PI / 2;
+          drum.position.set(gx, gDoorH + 0.55, 0.45);
+          buildingGroup.add(drum);
+
+          const curtain = new THREE.Mesh(new THREE.BoxGeometry(gDoorW, curtainH, 0.14), materials.rollDoor);
+          curtain.position.set(gx, gDoorH - curtainH / 2, 0.05);
+          curtain.castShadow = true;
+          buildingGroup.add(curtain);
+
+          // Vertical side guide tracks
+          [-gDoorW / 2, gDoorW / 2].forEach(tx => {
+            const track = new THREE.Mesh(new THREE.BoxGeometry(0.14, gDoorH, 0.18), materials.rollDoor);
+            track.position.set(gx + tx, gDoorH / 2, 0.12);
+            buildingGroup.add(track);
+          });
+        });
+
+        // Left Exterior Brick Wall (X = W) with 76" Double Door + 94" Brick to Rear Wall
+        const dblDoorW = state.doubleDoorWIn * INCH;
+        const dblDoorH = 80 * INCH;
+        const rearBrickLen = state.brickToBackIn * INCH;
+        const dblDoorEndZ = L - rearBrickLen;
+        const dblDoorStartZ = dblDoorEndZ - dblDoorW;
+
+        const leftFrontWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH, dblDoorStartZ), materials.cmuSolid);
+        leftFrontWall.position.set(W + wallT / 2, ceilH / 2, dblDoorStartZ / 2);
+        leftFrontWall.receiveShadow = true;
+        buildingGroup.add(leftFrontWall);
+
+        const leftRearWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH, rearBrickLen), materials.cmuSolid);
+        leftRearWall.position.set(W + wallT / 2, ceilH / 2, dblDoorEndZ + rearBrickLen / 2);
+        leftRearWall.receiveShadow = true;
+        buildingGroup.add(leftRearWall);
+
+        const dblHeaderH = Math.max(0.4, ceilH - dblDoorH);
+        const leftDoorHeader = new THREE.Mesh(new THREE.BoxGeometry(wallT, dblHeaderH, dblDoorW), materials.cmuSolid);
+        leftDoorHeader.position.set(W + wallT / 2, dblDoorH + dblHeaderH / 2, dblDoorStartZ + dblDoorW / 2);
+        buildingGroup.add(leftDoorHeader);
+
+        const doubleDoor = createIndustrialDoubleDoor(dblDoorW, dblDoorH, state.doubleDoorAngleDeg);
+        doubleDoor.position.set(W + wallT / 2, 0, dblDoorStartZ + dblDoorW / 2);
+        buildingGroup.add(doubleDoor);
+
+        // Right Exterior Wall (X = 0) with 36" Outward-Opening Metal Entrance Door near Front
+        const rDoorW = 36 * INCH;
+        const rDoorH = 80 * INCH;
+        const rDoorStartZ = state.extDoorFromFrontIn * INCH;
+        const rDoorEndZ = rDoorStartZ + rDoorW;
+
+        if (rDoorStartZ > 0.05) {
+          const rFrontSeg = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH, rDoorStartZ), materials.cmuCutaway);
+          rFrontSeg.position.set(-wallT / 2, ceilH / 2, rDoorStartZ / 2);
+          buildingGroup.add(rFrontSeg);
+        }
+        const rBackLen = Math.max(0.1, L - rDoorEndZ);
+        const rBackSeg = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH, rBackLen), materials.cmuCutaway);
+        rBackSeg.position.set(-wallT / 2, ceilH / 2, rDoorEndZ + rBackLen / 2);
+        buildingGroup.add(rBackSeg);
+
+        const rHeadH = Math.max(0.4, ceilH - rDoorH);
+        const rDoorHeader = new THREE.Mesh(new THREE.BoxGeometry(wallT, rHeadH, rDoorW), materials.cmuCutaway);
+        rDoorHeader.position.set(-wallT / 2, rDoorH + rHeadH / 2, rDoorStartZ + rDoorW / 2);
+        buildingGroup.add(rDoorHeader);
+
+        const extDoor = createRightWallExteriorDoor(rDoorW, rDoorH, state.extDoorAngleDeg);
+        extDoor.position.set(-wallT / 2, 0, rDoorStartZ + rDoorW / 2);
+        buildingGroup.add(extDoor);
+
+        // =====================================================================
+        // 3. BASEMENT CEILING WITH STAIRWELL & SHOWER BENCH RECESS CUTOUT
+        // =====================================================================
+        const cutXStart = coveLeftX;
+        const cutZStart = zBenchFront;
+        const cutZEnd = zLandingEnd;
+
+        if (state.showCeiling) {
+          // Main right-side ceiling deck (Hidden in 6ft Profile Sim for unobstructed X-ray view)
+          const mainCeil = new THREE.Mesh(new THREE.BoxGeometry(cutXStart, joistH, L), materials.ceilingDrywall);
+          mainCeil.position.set(cutXStart / 2, ceilH + joistH / 2, L / 2);
+          mainCeil.visible = !walkerState.profileMode;
+          mainRightCeilMesh = mainCeil;
+          buildingGroup.add(mainCeil);
+
+          // Left ceiling strip ahead of stairwell / shower bench recess (Z = 0 to zBenchFront)
+          if (cutZStart > 0.1) {
+            const frontStrip = new THREE.Mesh(new THREE.BoxGeometry(W - cutXStart, joistH, cutZStart), materials.ceilingDrywall);
+            frontStrip.position.set(cutXStart + (W - cutXStart) / 2, ceilH + joistH / 2, cutZStart / 2);
+            buildingGroup.add(frontStrip);
+            addOverheadCollider('Low 111" Basement Ceiling', cutXStart, ceilH, 0, W, ceilH + joistH, cutZStart);
+
+            const headerFace = new THREE.Mesh(new THREE.BoxGeometry(W - cutXStart, joistH, 0.16), materials.woodJoist);
+            headerFace.position.set(cutXStart + (W - cutXStart) / 2, ceilH + joistH / 2, cutZStart - 0.08);
+            buildingGroup.add(headerFace);
+
+            // Crisp glowing cyan edge marking the exact 111" ceiling header corner in Profile Sim
+            const ceilEdge = new THREE.Mesh(new THREE.BoxGeometry(W - cutXStart + 0.04, 0.05, 0.05), materials.upsideDownTrim);
+            ceilEdge.position.set(cutXStart + (W - cutXStart) / 2, ceilH, cutZStart);
+            buildingGroup.add(ceilEdge);
+          }
+
+          // Left ceiling strip behind stairwell opening (Z = cutZEnd to L)
+          const backStripLen = Math.max(0.1, L - cutZEnd);
+          const backStrip = new THREE.Mesh(new THREE.BoxGeometry(W - cutXStart, joistH, backStripLen), materials.ceilingDrywall);
+          backStrip.position.set(cutXStart + (W - cutXStart) / 2, ceilH + joistH / 2, cutZEnd + backStripLen / 2);
+          buildingGroup.add(backStrip);
+
+          // Recessed LED Can Lights
+          const ledMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+          [W * 0.25, W * 0.72].forEach(lx => {
+            [L * 0.18, L * 0.45, L * 0.72, L * 0.88].forEach(lz => {
+              if (lx > cutXStart - 0.5 && lz > cutZStart - 0.5 && lz < cutZEnd + 0.5) return;
+              const can = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 12), ledMat);
+              can.position.set(lx, ceilH - 0.02, lz);
+              can.visible = !walkerState.profileMode;
+              buildingGroup.add(can);
+            });
+          });
+        } else {
+          // Keep structural 111" ceiling collider active even if ceiling visual is toggled off
+          addOverheadCollider('Low 111" Basement Ceiling', coveLeftX, ceilH, 0, W, ceilH + joistH, zBenchFront);
+        }
+
+        // =====================================================================
+        // 4. CENTERED STEEL COLUMNS (141"/141") & I-BEAMS (HIDDEN IN PROFILE SIM)
+        // =====================================================================
+        const poleCenterX = W / 2;
+        const poleSz = state.poleSizeIn * INCH;
+        const pole1Z = state.pole1ZIn * INCH;
+        const pole2Z = (state.pole1ZIn + state.poleSpacingIn) * INCH;
+        const rearBeamZ = L - state.rearBeamFromBackIn * INCH;
+
+        [pole1Z, pole2Z].forEach(pz => {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(poleSz, ceilH, poleSz), materials.blackBeam);
+          col.position.set(poleCenterX, ceilH / 2, pz);
+          col.castShadow = true;
+          steelBeamGroup.add(col);
+
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(poleSz + 0.4, 0.08, poleSz + 0.4), materials.darkSteel);
+          plate.position.set(poleCenterX, 0.04, pz);
+          steelBeamGroup.add(plate);
+        });
+
+        const mainBeamH = 0.75;
+        const mainBeam = new THREE.Mesh(new THREE.BoxGeometry(poleSz * 0.9, mainBeamH, L), materials.blackBeam);
+        mainBeam.position.set(poleCenterX, ceilH - mainBeamH / 2, L / 2);
+        steelBeamGroup.add(mainBeam);
+
+        const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(W, 0.65, 0.45), materials.blackBeam);
+        crossBeam.position.set(W / 2, ceilH - 0.325, rearBeamZ);
+        steelBeamGroup.add(crossBeam);
+
+        steelBeamGroup.visible = !walkerState.profileMode;
+
+        // =====================================================================
+        // 5. RIGHT-SIDE PAINTED GREY WOOD/DRYWALL PARTITION WALL (111"W x 111"H)
+        // =====================================================================
+        const partLen = state.partitionWallLenIn * INCH;
+        const partT = 4.5 * INCH;
+        const partX = chaseOuterLeftX - partT / 2;
+
+        // Drywall Skin (Painted Gray, turns transparent in Profile Sim)
+        const partDrywall = new THREE.Mesh(new THREE.BoxGeometry(partT, ceilH, partLen), materials.partitionWall);
+        partDrywall.position.set(partX, ceilH / 2, zStepBottom + partLen / 2);
+        buildingGroup.add(partDrywall);
+
+        // Internal Painted Gray 2x4 Stud Framing (16" O.C.) + Top & Bottom Plates
+        const studW = 1.5 * INCH;
+        const studD = 3.5 * INCH;
+        const numStuds = Math.max(3, Math.ceil(state.partitionWallLenIn / 16) + 1);
+        for (let i = 0; i < numStuds; i++) {
+          const sz = zStepBottom + (i / (numStuds - 1)) * (partLen - studW) + studW / 2;
+          const stud = new THREE.Mesh(new THREE.BoxGeometry(studD, ceilH - 0.25, studW), materials.woodStud);
+          stud.position.set(partX, ceilH / 2, sz);
+          buildingGroup.add(stud);
+        }
+        [0.06, ceilH - 0.06].forEach(py => {
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(studD, 0.125, partLen), materials.woodStud);
+          plate.position.set(partX, py, zStepBottom + partLen / 2);
+          buildingGroup.add(plate);
+        });
+
+        // =====================================================================
+        // 6. TALL TWO-STORY UPSTAIRS COVE (43"W x 115"D x 92"H), LANDING & SHOWER
+        // =====================================================================
+        const upWallT = 0.35;
+
+        // Left Exterior Wall extending upstairs (X = W)
+        const upLeftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, upH + joistH, upD + 2.0), materials.cmuSolid);
+        upLeftWall.position.set(W + wallT / 2, ceilH + (upH + joistH) / 2, zUpCoveFront + (upD + 2.0) / 2 - 1.0);
+        buildingGroup.add(upLeftWall);
+
+        // Right Interior Upstairs Cove Wall (X = W - 43")
+        const upRightWall = new THREE.Mesh(new THREE.BoxGeometry(upWallT, upH, upD), materials.drywallPainted);
+        upRightWall.position.set(coveLeftX - upWallT / 2, riseH + upH / 2, zUpCoveFront + upD / 2);
+        buildingGroup.add(upRightWall);
+
+        // Upstairs Cove Ceiling at Y = riseH + 92"
+        const upCeil = new THREE.Mesh(new THREE.BoxGeometry(upW, 0.25, upD), materials.ceilingDrywall);
+        upCeil.position.set(W - upW / 2, riseH + upH + 0.125, zUpCoveFront + upD / 2);
+        buildingGroup.add(upCeil);
+        addOverheadCollider('Upstairs Cove Ceiling', coveLeftX, riseH + upH, zUpCoveFront, W, riseH + upH + 0.25, zLandingEnd);
+
+        // Upper Landing Platform (0" when removed, or up to 36" if slid back) at Y = riseH
+        if (landingD > 0.05) {
+          const landingDeck = new THREE.Mesh(new THREE.BoxGeometry(upW, joistH, landingD), materials.upstairsFloor);
+          landingDeck.position.set(W - upW / 2, riseH - joistH / 2, zStepTop + landingD / 2);
+          landingDeck.receiveShadow = true;
+          buildingGroup.add(landingDeck);
+        }
+
+        // Upstairs Hallway Floor Outside the 28" Out-Swinging Door (Z = zLandingEnd to zLandingEnd + 5.5')
+        const upHallD = 5.5;
+        const upHallFloor = new THREE.Mesh(new THREE.BoxGeometry(upW + 1.5, joistH, upHallD), materials.upstairsFloor);
+        upHallFloor.position.set(W - (upW + 1.5) / 2 + 0.4, riseH - joistH / 2, zLandingEnd + upHallD / 2);
+        upHallFloor.receiveShadow = true;
+        buildingGroup.add(upHallFloor);
+
+        // Natural Wood Top Rim Header Joist (where black stringers attach at zStepTop)
+        const landingFrontHeader = new THREE.Mesh(new THREE.BoxGeometry(upW, 0.94, 0.15), materials.woodJoist);
+        landingFrontHeader.position.set(W - upW / 2, riseH - 0.47, zStepTop + 0.075);
+        buildingGroup.add(landingFrontHeader);
+
+        // 8" Interior Cove Floor Ledge beside the 32.5" Step Opening
+        const ledgeW = Math.max(0.2, chaseOuterLeftX - coveLeftX);
+        const ledgeLen = zStepTop - zStepCoveFront;
+        if (ledgeLen > 0.1) {
+          const coveLedge = new THREE.Mesh(new THREE.BoxGeometry(ledgeW, joistH, ledgeLen), materials.upstairsFloor);
+          coveLedge.position.set(coveLeftX + ledgeW / 2, riseH - joistH / 2, zStepCoveFront + ledgeLen / 2);
+          buildingGroup.add(coveLedge);
+        }
+
+        // Far Back Wall of Upstairs Cove (Z = zLandingEnd) with 28" Door
+        const upDoorW = state.upstairsDoorWIn * INCH;
+        const upDoorH = 80 * INCH;
+        const upDoorCenterX = W - upW / 2;
+        const leftJambW = Math.max(0.2, (upW - upDoorW) / 2);
+
+        const upBackLeft = new THREE.Mesh(new THREE.BoxGeometry(leftJambW, upH, upWallT), materials.drywallPainted);
+        upBackLeft.position.set(W - leftJambW / 2, riseH + upH / 2, zLandingEnd + upWallT / 2);
+        buildingGroup.add(upBackLeft);
+
+        const upBackRight = new THREE.Mesh(new THREE.BoxGeometry(leftJambW, upH, upWallT), materials.drywallPainted);
+        upBackRight.position.set(coveLeftX + leftJambW / 2, riseH + upH / 2, zLandingEnd + upWallT / 2);
+        buildingGroup.add(upBackRight);
+
+        const upDoorHeadH = Math.max(0.3, upH - upDoorH);
+        const upBackHead = new THREE.Mesh(new THREE.BoxGeometry(upDoorW, upDoorHeadH, upWallT), materials.drywallPainted);
+        upBackHead.position.set(upDoorCenterX, riseH + upDoorH + upDoorHeadH / 2, zLandingEnd + upWallT / 2);
+        buildingGroup.add(upBackHead);
+
+        // 28" Upstairs Door Leaf — Swings OUTWARD (+Z, away from stairs) by default!
+        const upDoorPivot = new THREE.Group();
+        const swingDir = state.upstairsDoorOutward ? 1 : -1;
+        upDoorPivot.position.set(
+          upDoorCenterX + upDoorW / 2,
+          riseH,
+          state.upstairsDoorOutward ? (zLandingEnd + upWallT) : zLandingEnd
+        );
+        upDoorPivot.rotation.y = swingDir * THREE.MathUtils.degToRad(state.upstairsDoorAngleDeg);
+        const upDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(upDoorW - 0.06, upDoorH - 0.05, 0.14), materials.metalDoor);
+        upDoorLeaf.position.set(-upDoorW / 2, upDoorH / 2, swingDir * 0.07);
+        upDoorPivot.add(upDoorLeaf);
+        buildingGroup.add(upDoorPivot);
+
+        // Subtle emerald door-swing floor arc showing outward swing into upstairs hallway
+        const arcGeom = new THREE.RingGeometry(upDoorW - 0.08, upDoorW, 20, 1, 0, Math.PI / 2);
+        const arcMat = new THREE.MeshBasicMaterial({
+          color: state.upstairsDoorOutward ? 0x34d399 : 0xfbbf24,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.45
+        });
+        const swingArc = new THREE.Mesh(arcGeom, arcMat);
+        swingArc.rotation.x = -Math.PI / 2;
+        swingArc.rotation.z = state.upstairsDoorOutward ? Math.PI / 2 : Math.PI;
+        swingArc.position.set(
+          upDoorCenterX + upDoorW / 2,
+          riseH + 0.03,
+          state.upstairsDoorOutward ? (zLandingEnd + upWallT) : zLandingEnd
+        );
+        buildingGroup.add(swingArc);
+
+        // =====================================================================
+        // 6B. FRONT COVE HEADER WALL & OPTIONAL SHOWER MOD (OFF BY DEFAULT)
+        // =====================================================================
+        const showerWallT = 0.25;
+        const divBottomY = state.enableShowerSeat ? benchTopY : riseH;
+        const divH = Math.max(0.5, (riseH + upH) - divBottomY);
+        const coveHeaderMat = state.enableShowerSeat ? materials.showerTile : materials.drywallPainted;
+        const showerStairWall = new THREE.Mesh(new THREE.BoxGeometry(upW, divH, showerWallT), coveHeaderMat);
+        showerStairWall.position.set(W - upW / 2, divBottomY + divH / 2, zStepCoveFront - showerWallT / 2);
+        buildingGroup.add(showerStairWall);
+        addOverheadCollider('Upstairs Front Header Wall', coveLeftX, divBottomY, zStepCoveFront - showerWallT, W, riseH + upH, zStepCoveFront);
+
+        // Only draw the walk-in shower & corner bench recess if the user explicitly toggles Shower Mod ON
+        if (state.enableShowerSeat && benchD > 0.1) {
+          const showerDepthFt = 42 * INCH;
+          const zShowerFront = zStepCoveFront - showerDepthFt;
+
+          const showerPanLen = Math.max(0.2, zBenchFront - zShowerFront);
+          const showerPan = new THREE.Mesh(new THREE.BoxGeometry(upW, 0.18, showerPanLen), materials.showerTile);
+          showerPan.position.set(W - upW / 2, riseH + 0.09, zShowerFront + showerPanLen / 2);
+          buildingGroup.add(showerPan);
+
+          const drain = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 14), materials.chrome);
+          drain.position.set(W - upW / 2, riseH + 0.19, zShowerFront + showerPanLen * 0.5);
+          buildingGroup.add(drain);
+
+          const showerFrontWall = new THREE.Mesh(new THREE.BoxGeometry(upW, upH, showerWallT), materials.showerTile);
+          showerFrontWall.position.set(W - upW / 2, riseH + upH / 2, zShowerFront - showerWallT / 2);
+          buildingGroup.add(showerFrontWall);
+
+          const glassPanel = new THREE.Mesh(new THREE.BoxGeometry(0.06, upH * 0.85, showerDepthFt), materials.showerGlass);
+          glassPanel.position.set(coveLeftX, riseH + (upH * 0.85) / 2, zShowerFront + showerDepthFt / 2);
+          buildingGroup.add(glassPanel);
+
+          const seatSlab = new THREE.Mesh(new THREE.BoxGeometry(upW, benchThick, benchD), materials.showerBenchTop);
+          seatSlab.position.set(W - upW / 2, benchTopY - benchThick / 2, zBenchFront + benchD / 2);
+          buildingGroup.add(seatSlab);
+          addOverheadCollider('Shower Bench Soffit (Upside-Down Step)', coveLeftX, benchUnderY, zBenchFront, W, benchTopY, zStepCoveFront);
+
+          const stepRiserH = benchTopY - ceilH;
+          const benchFrontApron = new THREE.Mesh(new THREE.BoxGeometry(upW, stepRiserH, 0.18), materials.showerTile);
+          benchFrontApron.position.set(W - upW / 2, ceilH + stepRiserH / 2, zBenchFront + 0.09);
+          buildingGroup.add(benchFrontApron);
+          addOverheadCollider('Shower Bench Front Riser', coveLeftX, ceilH, zBenchFront, W, benchTopY, zBenchFront + 0.18);
+
+          const trimEdge1 = new THREE.Mesh(new THREE.BoxGeometry(upW + 0.04, 0.06, 0.06), materials.upsideDownTrim);
+          trimEdge1.position.set(W - upW / 2, ceilH, zBenchFront);
+          buildingGroup.add(trimEdge1);
+
+          const trimEdge2 = new THREE.Mesh(new THREE.BoxGeometry(upW + 0.04, 0.06, 0.06), materials.upsideDownTrim);
+          trimEdge2.position.set(W - upW / 2, benchUnderY, zBenchFront);
+          buildingGroup.add(trimEdge2);
+
+          const trimEdge3 = new THREE.Mesh(new THREE.BoxGeometry(upW + 0.04, 0.06, 0.06), materials.upsideDownTrim);
+          trimEdge3.position.set(W - upW / 2, benchUnderY, zStepCoveFront);
+          buildingGroup.add(trimEdge3);
+        }
+
+        // =====================================================================
+        // 7. UNCUT 2x12 PAINTED GREY STRINGERS & 32.5" GREY BAR-GRATING TREADS
+        // =====================================================================
+        const numRisers = state.numRisers;
+        const numTreads = numRisers - 1;
+        const totalRiseIn = state.ceilingHeightIn + state.joistFloorIn;
+        const unitRiseIn = totalRiseIn / numRisers;
+        const unitRunIn = (stairRun / INCH) / numTreads;
+        const unitRiseFt = unitRiseIn * INCH;
+        const unitRunFt = unitRunIn * INCH;
+        const pitchRad = Math.atan2(riseH, stairRun);
+        const hypLenFt = Math.hypot(riseH, stairRun);
+        const stringerDepthFt = 11.25 * INCH; // Actual 2x12 height
+
+        // Two Uncut 2x12 Painted Gray Solid Wood Stringers
+        [W - stringerT / 2, chaseOuterLeftX + stringerT / 2].forEach(sx => {
+          const strMesh = new THREE.Mesh(new THREE.BoxGeometry(stringerT, stringerDepthFt, hypLenFt + 0.4), materials.woodStringer);
+          strMesh.position.set(sx, riseH / 2 - 0.22, zStepBottom + stairRun / 2);
+          strMesh.rotation.x = -pitchRad;
+          strMesh.castShadow = true;
+          strMesh.receiveShadow = true;
+          stairGroup.add(strMesh);
+
+          // Simpson LSCZ top metal hanger bracket
+          const hanger = new THREE.Mesh(new THREE.BoxGeometry(stringerT + 0.06, 0.85, 0.25), materials.darkSteel);
+          hanger.position.set(sx, riseH - 0.55, zStepTop - 0.05);
+          stairGroup.add(hanger);
+        });
+
+        // 32.5" Gray Metal Bar Grating Treads Bolted Inside Stringers
+        const treadDepthFt = Math.max(unitRunFt + 1.0 * INCH, 9.75 * INCH);
+        for (let i = 1; i <= numTreads; i++) {
+          const ty = i * unitRiseFt;
+          const tz = zStepBottom + (i - 0.5) * unitRunFt;
+          const tread = createBarGratingTread(treadW, treadDepthFt, stringerT);
+          tread.position.set(chaseCenterX, ty, tz);
+          stairGroup.add(tread);
+
+          // Optional 4" Residential Code Riser Blocker Bar
+          if (state.showRiserBars) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(treadW, 1.0 * INCH, 0.25 * INCH), materials.riserBar);
+            bar.position.set(chaseCenterX, ty - unitRiseFt * 0.5, tz - unitRunFt * 0.48);
+            stairGroup.add(bar);
+          }
+        }
+
+        // Gray Tubular Handrail along Left Brick Wall
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, hypLenFt, 10), materials.galvSteel);
+        rail.position.set(W - 0.22, riseH / 2 + 2.9, zStepBottom + stairRun / 2);
+        rail.rotation.x = Math.PI / 2 - pitchRad;
+        stairGroup.add(rail);
+
+        // =====================================================================
+        // 8. 5'x5' BLUE CNC PLASMA TABLE & 36" SAFETY WALKWAY AT BOTTOM OF STEPS
+        // =====================================================================
+        if (state.showCnc) {
+          const cncSizeFt = 5.0;
+          const cncGapFt = state.cncClearanceIn * INCH;
+          const cncCenterX = W - cncSizeFt / 2 - 0.35;
+          const cncCenterZ = zStepBottom - cncGapFt - cncSizeFt / 2;
+
+          const cnc = createCncPlasmaTable();
+          cnc.position.set(cncCenterX, 0, cncCenterZ);
+          cncGroup.add(cnc);
+
+          // Yellow Floor Safety Walkway Stripes between CNC & Bottom Step
+          const strip = new THREE.Mesh(
+            new THREE.PlaneGeometry(cncSizeFt, cncGapFt),
+            new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+          );
+          strip.rotation.x = -Math.PI / 2;
+          strip.position.set(cncCenterX, 0.02, zStepBottom - cncGapFt / 2);
+          cncGroup.add(strip);
+        }
+
+        // =====================================================================
+        // 9. EMPTY CLICK-TO-MOVE PALLET RACKS (NO BOXES)
+        // =====================================================================
+        if (state.showShelves) {
+          shelves.forEach(s => {
+            rackGroup.add(createMovableShelfMesh(s));
+          });
+        }
+
+        // =====================================================================
+        // 10. 3D DIMENSION CALLOUTS
+        // =====================================================================
+        if (state.showDims) {
+          if (state.enableShowerSeat) {
+            const benchClearIn = Math.round(benchUnderY * 12);
+            registerFloatingLabel(
+              `Shower Mod ON • Soffit: ${benchClearIn}"`,
+              new THREE.Vector3(chaseCenterX, benchTopY + 0.55, zBenchFront + benchD / 2),
+              'emerald'
+            );
+          } else {
+            registerFloatingLabel(
+              `111" Ceiling Header (${state.stepCoveOpeningIn}" Open • No Shower Mod)`,
+              new THREE.Vector3(chaseCenterX, ceilH + 0.75, zStepCoveFront),
+              'sky'
+            );
+          }
+
+          const doorLabelText = state.landingDepthIn === 0
+            ? `No Landing • 28" Door Swings ${state.upstairsDoorOutward ? 'OUT' : 'IN'}`
+            : `Landing ${state.landingDepthIn}"×43" + 28" Door (${state.upstairsDoorOutward ? 'OUT' : 'IN'})`;
+          registerFloatingLabel(
+            doorLabelText,
+            new THREE.Vector3(W - upW / 2, riseH + 2.2, zLandingEnd + 0.8),
+            'purple'
+          );
+
+          // Hide basement floor/pole clutter labels while in focused Profile Sim
+          if (!walkerState.profileMode) {
+            addDimensionLine(new THREE.Vector3(0, 0.15, pole1Z), new THREE.Vector3(poleCenterX - poleSz / 2, 0.15, pole1Z), 0x38bdf8);
+            addDimensionLine(new THREE.Vector3(poleCenterX + poleSz / 2, 0.15, pole1Z), new THREE.Vector3(W, 0.15, pole1Z), 0x38bdf8);
+            registerFloatingLabel(`141" Clear`, new THREE.Vector3(W * 0.25, 0.75, pole1Z), 'sky');
+            registerFloatingLabel(`Poles: 146" Apart`, new THREE.Vector3(poleCenterX, 4.5, (pole1Z + pole2Z) / 2), 'amber');
+            registerFloatingLabel(`76" Double Door`, new THREE.Vector3(W - 0.6, 5.2, dblDoorStartZ + dblDoorW / 2), 'sky');
+            registerFloatingLabel(`36" Ext Metal Door`, new THREE.Vector3(1.2, 5.2, rDoorStartZ + rDoorW / 2), 'sky');
+            if (state.showCnc) {
+              registerFloatingLabel(`5'×5' CNC (${state.cncClearanceIn}" Gap)`, new THREE.Vector3(W - 2.8, 4.2, zStepBottom - state.cncClearanceIn * INCH - 2.5), 'amber');
+            }
+          }
+        }
+
+        // Update Stats & Cut List HUD
+        const stairRunIn = stairRun / INCH;
+        const pitchDeg = THREE.MathUtils.radToDeg(pitchRad);
+        document.getElementById('val-run-badge').textContent = state.landingDepthIn === 0
+          ? `Run: ${stairRunIn.toFixed(0)}" (No Landing)`
+          : `Run: ${stairRunIn.toFixed(0)}" (+${state.landingDepthIn}" Land)`;
+        document.getElementById('stat-rise').textContent = `${totalRiseIn.toFixed(1)}"`;
+        document.getElementById('stat-run').textContent = state.landingDepthIn === 0
+          ? `${stairRunIn.toFixed(1)}" (No Landing)`
+          : `${stairRunIn.toFixed(1)}" (+${state.landingDepthIn}" Land)`;
+        document.getElementById('stat-step').textContent = `${unitRiseIn.toFixed(2)}" / ${unitRunIn.toFixed(2)}"`;
+        document.getElementById('stat-stringer').textContent = `${(hypLenFt * 12).toFixed(1)}" (${Math.floor(hypLenFt)}' ${Math.round((hypLenFt % 1) * 12)}")`;
+        document.getElementById('stat-angle').textContent = `${pitchDeg.toFixed(1)}°`;
+        document.getElementById('stat-landing').textContent = state.landingDepthIn === 0
+          ? `0" (Door Swings ${state.upstairsDoorOutward ? 'Out' : 'In'})`
+          : `${state.landingDepthIn}" × 43"`;
+        document.getElementById('stat-bench-clear').textContent = state.enableShowerSeat
+          ? `${(benchUnderY * 12).toFixed(1)}" Soffit (Shower Mod ON)`
+          : `${state.stepCoveOpeningIn}" Open (No Shower Mod)`;
+        document.getElementById('bom-treads').textContent = `${numTreads}×`;
+        document.getElementById('bom-bolts').textContent = `${numTreads * 4}×`;
+
+        // Recompute exact closest head-to-ceiling point for the Slow-Mo Guys speed ramp
+        computeCriticalHeadZ();
+
+        // Rebuild steadycam tour path to stay locked to latest dimensions
+        buildTourCurves();
+      } catch (err) {
+        console.error('Error in rebuildAll:', err);
+      }
+    }
+
+    // =========================================================================
+    // STEADYCAM MOVIE WALKTHROUGH TOUR (LOW STAIR INCLINE, ZERO CEILING CLIP)
+    // =========================================================================
+    function buildTourCurves() {
+      const W = state.roomWidthIn * INCH;
+      const L = state.roomLengthIn * INCH;
+      const riseH = (state.ceilingHeightIn + state.joistFloorIn) * INCH;
+      const zStepBottom = state.frontToStepsIn * INCH;
+      const zLandingEnd = state.doorWallZIn * INCH;
+      const landingD = state.landingDepthIn * INCH;
+      const zStepTop = zLandingEnd - landingD;
+      const runSpan = Math.max(4.0, zStepTop - zStepBottom);
+      const chaseInnerW = (state.treadWidthIn + state.stringerThickIn * 2) * INCH;
+      const chaseCenterX = W - chaseInnerW / 2;
+
+      // Keep camera at low natural chest/shoulder gimbal height (~4.0 ft above tread line)
+      // strictly following the gentler stair incline right through the outward-swinging upstairs door!
+      const floorCamH = 4.65;
+      const stairCamOffset = 3.95;
+      const landingCamH = 4.55;
+
+      const posPts = [
+        new THREE.Vector3(W * 0.45, floorCamH, -4.5),                                                 // 0: Outside open garage door
+        new THREE.Vector3(W * 0.26, floorCamH, 4.8),                                                  // 1: Inside past 36" exterior metal door
+        new THREE.Vector3(W * 0.30, floorCamH, L * 0.48),                                             // 2: Mid-right bay past pole & right rack
+        new THREE.Vector3(W * 0.56, floorCamH, L * 0.78),                                             // 3: Rear bay near 2x empty back racks & 76" double door
+        new THREE.Vector3(W * 0.72, floorCamH, zStepBottom + 1.2),                                    // 4: Sweeping forward past dark grey 111" drywall wall
+        new THREE.Vector3(W * 0.78, 4.45, zStepBottom - 2.2),                                         // 5: Rounding 5'x5' CNC walkway
+        new THREE.Vector3(chaseCenterX, 4.20, zStepBottom - 1.3),                                     // 6: Directly aligned with bottom step
+        new THREE.Vector3(chaseCenterX, 4.00, zStepBottom),                                           // 7: Step 1 entry — low before incline begins
+        new THREE.Vector3(chaseCenterX, riseH * 0.18 + stairCamOffset, zStepBottom + runSpan * 0.18), // 8: 18% up gentler stairs
+        new THREE.Vector3(chaseCenterX, riseH * 0.38 + stairCamOffset, zStepBottom + runSpan * 0.38), // 9: 38% up — clears 111" header easily
+        new THREE.Vector3(chaseCenterX, riseH * 0.60 + stairCamOffset, zStepBottom + runSpan * 0.60), // 10: 60% up — linear incline
+        new THREE.Vector3(chaseCenterX, riseH * 0.82 + stairCamOffset, zStepBottom + runSpan * 0.82), // 11: 82% up — approaching top riser
+        new THREE.Vector3(chaseCenterX, riseH + 4.30, zStepTop),                                      // 12: Top riser at upstairs doorway
+        new THREE.Vector3(chaseCenterX - 0.1, riseH + landingCamH, zLandingEnd + 0.6),                // 13: Stepping through outward-swinging 28" door
+        new THREE.Vector3(chaseCenterX - 0.1, riseH + landingCamH, zLandingEnd + 2.4)                 // 14: Upstairs hallway
+      ];
+
+      const lookPts = [
+        new THREE.Vector3(W * 0.52, 4.4, L * 0.42),
+        new THREE.Vector3(W * 0.45, 4.6, L * 0.55),
+        new THREE.Vector3(W * 0.55, 4.7, L * 0.88),
+        new THREE.Vector3(W * 0.85, 4.5, L * 0.65),
+        new THREE.Vector3(W * 0.82, 4.3, zStepBottom - 0.6),
+        new THREE.Vector3(chaseCenterX, 4.5, zStepBottom + 3.0),
+        new THREE.Vector3(chaseCenterX, 4.8, zStepBottom + 4.5),
+        new THREE.Vector3(chaseCenterX, riseH * 0.25 + 4.0, zStepBottom + runSpan * 0.35),
+        new THREE.Vector3(chaseCenterX, riseH * 0.45 + 4.1, zStepBottom + runSpan * 0.55),
+        new THREE.Vector3(chaseCenterX, riseH * 0.65 + 4.2, zStepBottom + runSpan * 0.78),
+        new THREE.Vector3(chaseCenterX, riseH * 0.88 + 4.2, zStepTop + 0.5),
+        new THREE.Vector3(chaseCenterX, riseH + 4.3, zLandingEnd + 1.5),
+        new THREE.Vector3(chaseCenterX - 0.1, riseH + 4.5, zLandingEnd + 4.0),
+        new THREE.Vector3(chaseCenterX - 0.1, riseH + 4.6, zLandingEnd + 7.0),
+        new THREE.Vector3(chaseCenterX - 0.1, riseH + 4.6, zLandingEnd + 10.0)
+      ];
+
+      tourState.posCurve = new THREE.CatmullRomCurve3(posPts, false, 'centripetal', 0.5);
+      tourState.lookCurve = new THREE.CatmullRomCurve3(lookPts, false, 'centripetal', 0.5);
+    }
+
+    function startWalkthroughTour(isAutoCycle) {
+      if (walkerState.profileMode) {
+        exitProfileSim(false);
+      }
+      autoLoopState.enabled = !!isAutoCycle;
+      state.showWalker = false;
+      syncWalkerVisibility();
+
+      // Ensure beams & ceiling are visible during normal room tour
+      if (steelBeamGroup) steelBeamGroup.visible = true;
+      if (mainRightCeilMesh) mainRightCeilMesh.visible = true;
+      state.wallOpacity = walkerState.savedOpacity || 0.45;
+      rebuildAll();
+
+      tourState.active = true;
+      tourState.paused = false;
+      tourState.t = 0;
+
+      document.getElementById('movie-hud').classList.remove('hidden');
+      document.getElementById('profile-hud').classList.add('hidden');
+      document.getElementById('btn-tour-pause').textContent = 'Pause';
+      const autoBadge = document.getElementById('tour-auto-badge');
+      if (autoBadge) autoBadge.style.display = autoLoopState.enabled ? 'inline-block' : 'none';
+    }
+
+    function toggleTourPause() {
+      tourState.paused = !tourState.paused;
+      document.getElementById('btn-tour-pause').textContent = tourState.paused ? 'Resume' : 'Pause';
+    }
+
+    function cycleTourSpeed() {
+      const speeds = [0.75, 1.0, 1.4, 1.8];
+      const idx = (speeds.indexOf(tourState.speedMult) + 1) % speeds.length;
+      tourState.speedMult = speeds[idx];
+      document.getElementById('btn-tour-speed').textContent = `${tourState.speedMult.toFixed(1)}x`;
+    }
+
+    function exitTour() {
+      tourState.active = false;
+      autoLoopState.enabled = false;
+      document.getElementById('movie-hud').classList.add('hidden');
+    }
+
+    function updateTour(dt) {
+      if (!tourState.active || !tourState.posCurve) return;
+      if (!tourState.paused) {
+        tourState.t += (dt * tourState.speedMult) / tourState.durationSec;
+        if (tourState.t >= 1.0) {
+          if (autoLoopState.enabled) {
+            // Transition smoothly into 5 loops of the 6ft Profile Sim!
+            startProfileSim(true);
+            return;
+          } else {
+            tourState.t = 0;
+          }
+        }
+      }
+
+      const t = Math.min(1, Math.max(0, tourState.t));
+      const pos = tourState.posCurve.getPoint(t);
+      const look = tourState.lookCurve.getPoint(t);
+
+      // Subtle steadycam stride bob
+      const strideFreq = t > 0.50 && t < 0.88 ? 42 : 28;
+      const bobAmp = tourState.paused ? 0 : (t > 0.92 ? 0.015 : 0.04);
+      pos.y += Math.sin(t * strideFreq * Math.PI) * bobAmp;
+
+      // Strict Linear Stair-Incline Envelope + 3D Overhead Collider Guard (Zero Ceiling Clipping!)
+      const W = state.roomWidthIn * INCH;
+      const riseH = (state.ceilingHeightIn + state.joistFloorIn) * INCH;
+      const zStepBottom = state.frontToStepsIn * INCH;
+      const zStepTop = (state.doorWallZIn - state.landingDepthIn) * INCH;
+      const runSpan = Math.max(1, zStepTop - zStepBottom);
+      const chaseInnerW = (state.treadWidthIn + state.stringerThickIn * 2) * INCH;
+
+      if (pos.x >= W - chaseInnerW - 0.8 && pos.z >= zStepBottom - 1.6) {
+        const stairFrac = Math.max(0, Math.min(1, (pos.z - zStepBottom) / runSpan));
+        const maxInclineY = stairFrac * riseH + 4.30;
+        if (pos.z <= zStepTop + 0.5 && pos.y > maxInclineY) {
+          pos.y = maxInclineY;
+        }
+        // Test against 3D overhead structural colliders with generous 1.15ft lens buffer
+        const camBox = new THREE.Box3(
+          new THREE.Vector3(pos.x - 0.45, pos.y - 0.25, pos.z - 0.80),
+          new THREE.Vector3(pos.x + 0.45, pos.y + 1.15, pos.z + 0.80)
+        );
+        for (let i = 0; i < overheadColliders.length; i++) {
+          const cb = overheadColliders[i].box;
+          if (camBox.intersectsBox(cb)) {
+            const safeY = cb.min.y - 1.20;
+            if (pos.y > safeY) pos.y = safeY;
+          }
+        }
+      }
+
+      camera.position.copy(pos);
+      controls.target.copy(look);
+      controls.update();
+
+      // Update Tour Stage HUD label
+      const lbl = document.getElementById('tour-stage-label');
+      if (lbl) {
+        if (t < 0.14) lbl.textContent = 'Open Garage & 36" Door';
+        else if (t < 0.34) lbl.textContent = 'Shop Floor & Empty Racks';
+        else if (t < 0.48) lbl.textContent = 'CNC Walkway & Stair Entry';
+        else if (t < 0.86) lbl.textContent = 'Climbing Gentler 140" Stairs';
+        else lbl.textContent = '28" Out-Swinging Upstairs Door';
+      }
+    }
+
+    // =========================================================================
+    // 6' 0" ARTICULATED HUMAN WALKER (WITH HIGH-CONTRAST 3D SILHOUETTE OUTLINE)
+    // =========================================================================
+    function buildWalkerRig() {
+      clearGroup(walkerGroup);
+
+      // Attach a crisp inverted-hull BackSide outline shell to any body mesh so the walker's full silhouette pops!
+      function addOutlineShell(mesh, scaleX = 1.12, scaleY = 1.04, scaleZ = 1.12) {
+        const outline = new THREE.Mesh(mesh.geometry, materials.walkerOutline);
+        outline.scale.set(scaleX, scaleY, scaleZ);
+        outline.renderOrder = 9;
+        mesh.renderOrder = 10;
+        mesh.add(outline);
+      }
+
+      const root = new THREE.Group();
+      const thighL = 1.50;
+      const shinL = 1.48;
+      const ankleH = 0.26;
+      const torsoH = 1.98;
+      const headR = 0.38; // Total upright height = 0.26 + 1.48 + 1.50 + 1.98 + 0.78 = 6.00 ft!
+
+      const pelvis = new THREE.Group();
+      root.add(pelvis);
+
+      const hipMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 0.56), materials.walkerPants);
+      addOutlineShell(hipMesh, 1.09, 1.14, 1.14);
+      pelvis.add(hipMesh);
+
+      const torso = new THREE.Group();
+      torso.position.y = 0.16;
+      pelvis.add(torso);
+
+      const chestMesh = new THREE.Mesh(new THREE.BoxGeometry(1.18, torsoH, 0.62), materials.walkerShirt);
+      chestMesh.position.y = torsoH / 2;
+      chestMesh.castShadow = true;
+      addOutlineShell(chestMesh, 1.08, 1.04, 1.13);
+      torso.add(chestMesh);
+
+      // Head Group (Crown Marker sits at exact 6' 0" top of skull)
+      const headGroup = new THREE.Group();
+      headGroup.position.y = torsoH + 0.10;
+      torso.add(headGroup);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.22, 10), materials.walkerSkin);
+      neck.position.y = 0.08;
+      addOutlineShell(neck, 1.24, 1.08, 1.24);
+      headGroup.add(neck);
+
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(headR, 16, 14), materials.walkerSkin);
+      skull.scale.set(0.88, 1.04, 0.96);
+      skull.position.y = 0.42;
+      skull.castShadow = true;
+      addOutlineShell(skull, 1.14, 1.12, 1.14);
+      headGroup.add(skull);
+
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(headR * 1.03, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), materials.walkerHair);
+      hair.scale.set(0.89, 1.04, 0.98);
+      hair.position.y = 0.44;
+      hair.renderOrder = 10;
+      headGroup.add(hair);
+
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.22), materials.walkerBoot);
+      visor.position.set(0, 0.48, 0.34);
+      addOutlineShell(visor, 1.12, 1.45, 1.18);
+      headGroup.add(visor);
+
+      const crownMarker = new THREE.Object3D();
+      crownMarker.position.set(0, 0.82, 0);
+      headGroup.add(crownMarker);
+
+      // Articulated Arms with crisp silhouette outlines
+      function makeArm(sideX) {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(sideX * 0.72, torsoH - 0.18, 0);
+        torso.add(shoulder);
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 1.02, 10), materials.walkerShirt);
+        upper.position.y = -0.51;
+        addOutlineShell(upper, 1.28, 1.05, 1.28);
+        shoulder.add(upper);
+        const elbow = new THREE.Group();
+        elbow.position.y = -1.02;
+        shoulder.add(elbow);
+        const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.085, 0.95, 10), materials.walkerSkin);
+        fore.position.y = -0.47;
+        addOutlineShell(fore, 1.32, 1.05, 1.32);
+        elbow.add(fore);
+        return { shoulder, elbow };
+      }
+
+      // Articulated Legs (2-bone IK) with crisp silhouette outlines
+      function makeLeg(sideX) {
+        const hip = new THREE.Group();
+        hip.position.set(sideX * 0.32, -0.05, 0);
+        pelvis.add(hip);
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, thighL, 10), materials.walkerPants);
+        thigh.position.y = -thighL / 2;
+        thigh.castShadow = true;
+        addOutlineShell(thigh, 1.24, 1.04, 1.24);
+        hip.add(thigh);
+        const knee = new THREE.Group();
+        knee.position.y = -thighL;
+        hip.add(knee);
+        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, shinL, 10), materials.walkerPants);
+        shin.position.y = -shinL / 2;
+        shin.castShadow = true;
+        addOutlineShell(shin, 1.28, 1.04, 1.28);
+        knee.add(shin);
+        const ankle = new THREE.Group();
+        ankle.position.y = -shinL;
+        knee.add(ankle);
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.32, ankleH, 0.88), materials.walkerBoot);
+        boot.position.set(0, -ankleH / 2, 0.18);
+        addOutlineShell(boot, 1.20, 1.24, 1.12);
+        ankle.add(boot);
+        return { hip, knee, ankle };
+      }
+
+      const leftArm = makeArm(1);
+      const rightArm = makeArm(-1);
+      const leftLeg = makeLeg(1);
+      const rightLeg = makeLeg(-1);
+
+      walkerGroup.add(root);
+
+      // Vertical Head-Clearance Laser Beam & Ceiling Contact Disk
+      const clearLineMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+      const clearLine = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1, 8), clearLineMat);
+      walkerGroup.add(clearLine);
+
+      const clearCap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 14), clearLineMat);
+      walkerGroup.add(clearCap);
+
+      // 3D Head Collision Detection Halo Ring (Green = Clear, Amber = Tight, Flashing Crimson = Impact)
+      const collisionRingMat = new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
+      const collisionRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), collisionRingMat);
+      collisionRing.rotation.x = -Math.PI / 2;
+      walkerGroup.add(collisionRing);
+
+      walkerState.rig = {
+        root, pelvis, torso, headGroup, skull, crownMarker,
+        leftArm, rightArm, leftLeg, rightLeg,
+        thighL, shinL, ankleH
+      };
+      walkerState.clearLine = clearLine;
+      walkerState.clearCap = clearCap;
+      walkerState.clearLineMat = clearLineMat;
+      walkerState.collisionRing = collisionRing;
+      walkerState.collisionRingMat = collisionRingMat;
+
+      syncWalkerVisibility();
+    }
+
+    function syncWalkerVisibility() {
+      if (walkerGroup) walkerGroup.visible = state.showWalker;
+      if (walkerState.headLabel && walkerState.headLabel.el) {
+        walkerState.headLabel.el.style.display = state.showWalker ? 'block' : 'none';
+      }
+    }
+
+    // 2-Bone Analytical Leg IK in YZ plane (normal human stair-climbing kinesiology)
+    function solveLegIK(leg, hipY, hipZ, footY, footZ, thighL, shinL, ankleH) {
+      const targetY = footY + ankleH;
+      const dy = targetY - hipY;
+      const dz = footZ - hipZ;
+      const maxReach = (thighL + shinL) * 0.992;
+      const d = Math.max(0.35, Math.min(maxReach, Math.hypot(dy, dz)));
+
+      // Angle from straight down (-Y) toward forward (+Z)
+      const baseAngle = Math.atan2(dz, -dy);
+      const cosAlpha = Math.max(-1, Math.min(1, (thighL * thighL + d * d - shinL * shinL) / (2 * thighL * d)));
+      const alpha = Math.acos(cosAlpha);
+      const cosBeta = Math.max(-1, Math.min(1, (thighL * thighL + shinL * shinL - d * d) / (2 * thighL * shinL)));
+      const kneeBend = Math.PI - Math.acos(cosBeta);
+
+      // In Three.js, rotating around +X by negative angle swings a -Y bone forward (+Z)
+      const hipPitch = -(baseAngle + alpha);
+      leg.hip.rotation.x = hipPitch;
+      leg.knee.rotation.x = kneeBend;
+      leg.ankle.rotation.x = -(hipPitch + kneeBend); // Keep boot flat on stair tread
+    }
+
+    // Dynamically locates the exact Z coordinate along the stair flight where the 6' 0" head
+    // reaches minimum overhead clearance (closest point of impact) for the symmetric 0.5x slow-mo ramp.
+    function computeCriticalHeadZ() {
+      const W = state.roomWidthIn * INCH;
+      const totalRiseIn = state.ceilingHeightIn + state.joistFloorIn;
+      const riseH = totalRiseIn * INCH;
+      const zStepBottom = state.frontToStepsIn * INCH;
+      const zStepTop = (state.doorWallZIn - state.landingDepthIn) * INCH;
+      const stairRun = Math.max(4.0, zStepTop - zStepBottom);
+      const chaseCenterX = W - (state.treadWidthIn + state.stringerThickIn * 2) * INCH / 2;
+
+      let bestZ = zStepBottom + stairRun * 0.3;
+      let minClear = Infinity;
+
+      for (let z = zStepBottom; z <= zStepTop; z += 0.1) {
+        const frac = Math.max(0, Math.min(1, (z - zStepBottom) / stairRun));
+        const approxCrownY = frac * riseH + 6.0;
+        let overheadY = (totalRiseIn + state.upstairsHeightIn) * INCH;
+
+        for (let i = 0; i < overheadColliders.length; i++) {
+          const b = overheadColliders[i].box;
+          const overlapsXZ =
+            chaseCenterX + 0.32 >= b.min.x && chaseCenterX - 0.32 <= b.max.x &&
+            z + 0.34 >= b.min.z && z - 0.34 <= b.max.z;
+          if (overlapsXZ && b.max.y >= approxCrownY - 2.0 && b.min.y < overheadY) {
+            overheadY = b.min.y;
+          }
+        }
+
+        const clear = overheadY - approxCrownY;
+        if (clear < minClear) {
+          minClear = clear;
+          bestZ = z;
+        }
+      }
+      walkerState.criticalZ = bestZ;
+    }
+
+    function updateWalker(dt) {
+      if (!state.showWalker || !walkerState.rig) return;
+
+      const W = state.roomWidthIn * INCH;
+      const totalRiseIn = state.ceilingHeightIn + state.joistFloorIn;
+      const riseH = totalRiseIn * INCH;
+      const zStepBottom = state.frontToStepsIn * INCH;
+      const zStepTop = (state.doorWallZIn - state.landingDepthIn) * INCH;
+      const stairRun = Math.max(4.0, zStepTop - zStepBottom);
+      const numRisers = state.numRisers;
+      const numTreads = numRisers - 1;
+      const unitRiseFt = riseH / numRisers;
+      const unitRunFt = stairRun / numTreads;
+      const chaseCenterX = W - (state.treadWidthIn + state.stringerThickIn * 2) * INCH / 2;
+
+      // 4-Phase Fluid Loop Splits:
+      // [0.00 -> 0.42] Ascent | [0.42 -> 0.50] Top Doorway Turn | [0.50 -> 0.92] Descent | [0.92 -> 1.00] Bottom Turn
+      const P_UP_END = 0.42;
+      const P_TOP_TURN_END = 0.50;
+      const P_DOWN_END = 0.92;
+      const baseLoopSec = 13.0;
+
+      // Symmetric Slow-Mo Guys Speed Ramp: 1.0x -> smoothly eases down to 0.25x at closest point of head impact -> eases back to 1.0x
+      // Multiplied by walkerState.speedMult so the Speed Ratio slider scales both normal walking and slow-mo proportionally (e.g. 0.5x -> 0.125x peak)
+      const isMovingOnStairs =
+        (walkerState.progress < P_UP_END) ||
+        (walkerState.progress >= P_TOP_TURN_END && walkerState.progress < P_DOWN_END);
+
+      const slowRadiusFt = 3.1; // Same time/distance window before and after closest point of impact
+      let slowMoFactor = 1.0;
+      if (isMovingOnStairs) {
+        const distToImpact = Math.abs(walkerState.lastCrownZ - walkerState.criticalZ);
+        const u = Math.min(1, distToImpact / slowRadiusFt);
+        // Symmetric cosine bell: identical deceleration approaching impact and acceleration back to normal speed afterward
+        const symRamp = 0.5 * (1 - Math.cos(Math.PI * u));
+        slowMoFactor = 0.25 + 0.75 * symRamp;
+      }
+      walkerState.slowMoFactor = slowMoFactor;
+      const effSpeed = walkerState.speedMult * slowMoFactor;
+
+      if (walkerState.playing && dt > 0) {
+        walkerState.progress += (dt * effSpeed) / baseLoopSec;
+        if (walkerState.progress >= 1.0) {
+          walkerState.progress -= 1.0;
+          walkerState.hitCount = 0;
+          if (walkerState.profileMode && autoLoopState.enabled) {
+            autoLoopState.profileLoopsDone += 1;
+            if (autoLoopState.profileLoopsDone >= autoLoopState.profileLoopsTarget) {
+              startWalkthroughTour(true);
+              return;
+            }
+            const lBadge = document.getElementById('profile-loop-badge');
+            if (lBadge) lBadge.textContent = `Loop ${autoLoopState.profileLoopsDone + 1} / ${autoLoopState.profileLoopsTarget}`;
+          }
+        }
+        const scrubEl = document.getElementById('input-walker-scrub');
+        if (scrubEl) scrubEl.value = (walkerState.progress * 100).toFixed(1);
+      }
+
+      // Build seamless foothold sequence with doubled endpoints so both feet meet neatly for turns
+      const bottomSpotZ = zStepBottom - 2.25;
+      const topSpotZ = zStepTop + 1.85;
+      const upFootholds = [
+        { y: 0, z: bottomSpotZ },
+        { y: 0, z: bottomSpotZ },
+        { y: 0, z: zStepBottom - 1.10 }
+      ];
+      for (let i = 1; i <= numTreads; i++) {
+        upFootholds.push({ y: i * unitRiseFt, z: zStepBottom + (i - 0.5) * unitRunFt });
+      }
+      upFootholds.push({ y: riseH, z: zStepTop + 0.78 });
+      upFootholds.push({ y: riseH, z: topSpotZ });
+      upFootholds.push({ y: riseH, z: topSpotZ });
+
+      const downFootholds = upFootholds.slice().reverse();
+
+      const rig = walkerState.rig;
+      const p = walkerState.progress;
+
+      let pelvisY = 2.94;
+      let pelvisZ = bottomSpotZ;
+      let yaw = 0;
+      let torsoPitch = 0.04;
+      let headPitch = 0.0;
+      let headYaw = 0.0;
+      let lFootY = 0, rFootY = 0;
+      let lFootFwd = 0, rFootFwd = 0;
+      let lArmPitch = 0, rArmPitch = 0;
+      let lElbowPitch = -0.25, rElbowPitch = -0.25;
+      let phaseLabel = 'Approach';
+
+      // Helper for evaluating smooth walking gait along any foothold array (ascent or descent)
+      function evalWalkPhase(localT, holds, isDescending) {
+        const maxStepIdx = holds.length - 3; // valid stepIdx: 0 .. holds.length - 3
+        const stepFloat = Math.max(0, Math.min(maxStepIdx + 0.9999, localT * (maxStepIdx + 1)));
+        const stepIdx = Math.min(maxStepIdx, Math.floor(stepFloat));
+        const phase = stepFloat - stepIdx;
+
+        const stanceHold = holds[stepIdx + 1];
+        const swingFrom = holds[stepIdx];
+        const swingTo = holds[stepIdx + 2];
+
+        const smoothP = phase * phase * (3 - 2 * phase);
+        const stepVertDelta = Math.abs(swingTo.y - swingFrom.y);
+        const stepHorizDelta = Math.abs(swingTo.z - swingFrom.z);
+
+        // Realistic foot clearance arc: higher lift climbing up over tread nosings, controlled lowering going down
+        const baseLift = stepHorizDelta < 0.05 ? 0 : (isDescending ? 0.30 : 0.48);
+        const swingLift = Math.sin(phase * Math.PI) * baseLift;
+        const swingZ = THREE.MathUtils.lerp(swingFrom.z, swingTo.z, smoothP);
+        const swingY = THREE.MathUtils.lerp(swingFrom.y, swingTo.y, smoothP) + swingLift;
+
+        const leftIsStance = (stepIdx % 2 === 0);
+        const lfY = leftIsStance ? stanceHold.y : swingY;
+        const lfZ = leftIsStance ? stanceHold.z : swingZ;
+        const rfY = leftIsStance ? swingY : stanceHold.y;
+        const rfZ = leftIsStance ? swingZ : stanceHold.z;
+
+        const pZ = (lfZ + rfZ) * 0.5;
+        const lowerY = Math.min(lfY, rfY);
+        const avgY = (lfY + rfY) * 0.5;
+
+        // Keep pelvis height anatomically bounded so neither leg over-extends on stairs (exact 6' 0" stature)
+        const onStairs = stepVertDelta > 0.05 || Math.abs(stanceHold.y - swingTo.y) > 0.05;
+        const pY = Math.min(lowerY + 2.98, avgY + 2.94) + Math.sin(phase * Math.PI) * (onStairs ? 0.05 : 0.03);
+
+        // Local forward coordinate relative to facing direction (+Z ascending, -Z descending)
+        const faceSign = isDescending ? -1 : 1;
+        const lfFwd = (lfZ - pZ) * faceSign;
+        const rfFwd = (rfZ - pZ) * faceSign;
+
+        // Smooth arm swing envelope (fades to zero at start & end of walk so turns join cleanly)
+        const edgeFade = Math.min(1, stepFloat / 0.8) * Math.min(1, ((maxStepIdx + 1) - stepFloat) / 0.8);
+        const armSwing = (leftIsStance ? 1 : -1) * Math.sin((phase - 0.5) * Math.PI) * edgeFade;
+
+        // Realistic stair kinesiology posture: slight lean forward going up, upright + looking down going down
+        const tPitch = onStairs ? (isDescending ? 0.06 : 0.16) : 0.04;
+        const hPitch = onStairs ? (isDescending ? 0.22 : -0.12) : 0.0;
+
+        // Determine human-readable step readout
+        let label = '';
+        if (!isDescending) {
+          const treadNum = stepIdx - 1;
+          if (treadNum <= 0) label = '↑ Approach';
+          else if (treadNum <= numTreads) label = `↑ Climbing • Step ${treadNum} / ${numTreads}`;
+          else label = '↑ Top Doorway';
+        } else {
+          const treadNum = numTreads - (stepIdx - 2);
+          if (treadNum > numTreads) label = '↓ Top Doorway';
+          else if (treadNum >= 1) label = `↓ Descending • Step ${treadNum} / ${numTreads}`;
+          else label = '↓ Bottom Floor';
+        }
+
+        return {
+          pY, pZ,
+          yaw: isDescending ? Math.PI : 0,
+          tPitch, hPitch,
+          lfY, rfY, lfFwd, rfFwd,
+          lArm: -0.34 * armSwing - (onStairs && !isDescending ? 0.14 : 0.04),
+          rArm: 0.34 * armSwing - (onStairs && !isDescending ? 0.14 : 0.04),
+          lElbow: onStairs ? -0.45 : -0.25,
+          rElbow: onStairs ? -0.45 : -0.25,
+          label
+        };
+      }
+
+      // Helper for natural 180-degree turnaround pivot (brief pause to decide + 2-step foot shuffle + head lead)
+      function evalTurnPhase(localT, floorY, spotZ, startYaw, endYaw, labelText) {
+        // Brief 16% pause at doorway/bottom before pivoting smoothly over [0.16 -> 0.90]
+        const rawTurn = Math.max(0, Math.min(1, (localT - 0.16) / 0.74));
+        const s = rawTurn * rawTurn * (3 - 2 * rawTurn);
+        const curYaw = THREE.MathUtils.lerp(startYaw, endYaw, s);
+
+        // Two subtle pivot steps so boots lift naturally during the 180-degree turn
+        const step1 = rawTurn > 0 && rawTurn < 0.5 ? Math.sin((rawTurn / 0.5) * Math.PI) : 0;
+        const step2 = rawTurn >= 0.5 && rawTurn < 1.0 ? Math.sin(((rawTurn - 0.5) / 0.5) * Math.PI) : 0;
+        const rLift = step1 * 0.16;
+        const lLift = step2 * 0.16;
+
+        return {
+          pY: floorY + 2.94 + (step1 + step2) * 0.03,
+          pZ: spotZ,
+          yaw: curYaw,
+          tPitch: 0.04,
+          hPitch: localT < 0.25 ? 0.05 : 0.0,
+          hYaw: Math.sin(s * Math.PI) * 0.26, // Head leads the turn naturally
+          lfY: floorY + lLift,
+          rfY: floorY + rLift,
+          lfFwd: step2 * 0.08,
+          rfFwd: step1 * 0.08,
+          lArm: -0.05 + step1 * 0.10,
+          rArm: -0.05 + step2 * 0.10,
+          lElbow: -0.26,
+          rElbow: -0.26,
+          label: labelText
+        };
+      }
+
+      let pose;
+      if (p < P_UP_END) {
+        pose = evalWalkPhase(p / P_UP_END, upFootholds, false);
+      } else if (p < P_TOP_TURN_END) {
+        pose = evalTurnPhase((p - P_UP_END) / (P_TOP_TURN_END - P_UP_END), riseH, topSpotZ, 0, Math.PI, '↻ Turning at Top Doorway');
+      } else if (p < P_DOWN_END) {
+        pose = evalWalkPhase((p - P_TOP_TURN_END) / (P_DOWN_END - P_TOP_TURN_END), downFootholds, true);
+      } else {
+        pose = evalTurnPhase((p - P_DOWN_END) / (1.0 - P_DOWN_END), 0, bottomSpotZ, Math.PI, Math.PI * 2, '↻ Turning at Bottom');
+      }
+
+      pelvisY = pose.pY;
+      pelvisZ = pose.pZ;
+      yaw = pose.yaw;
+      torsoPitch = pose.tPitch;
+      headPitch = pose.hPitch;
+      headYaw = pose.hYaw || 0;
+      lFootY = pose.lfY;
+      rFootY = pose.rfY;
+      lFootFwd = pose.lfFwd;
+      rFootFwd = pose.rfFwd;
+      lArmPitch = pose.lArm;
+      rArmPitch = pose.rArm;
+      lElbowPitch = pose.lElbow;
+      rElbowPitch = pose.rElbow;
+      phaseLabel = pose.label;
+
+      // Apply full articulated pose to 6' 0" rig
+      rig.root.position.set(chaseCenterX, 0, 0);
+      rig.pelvis.position.set(0, pelvisY, pelvisZ);
+      rig.pelvis.rotation.y = yaw;
+      rig.torso.rotation.x = torsoPitch;
+      rig.headGroup.rotation.x = headPitch;
+      rig.headGroup.rotation.y = headYaw;
+
+      // Solve 2-Bone IK in local pelvis space (works identically facing +Z upstairs or -Z downstairs!)
+      solveLegIK(rig.leftLeg, pelvisY - 0.05, 0, lFootY, lFootFwd, rig.thighL, rig.shinL, rig.ankleH);
+      solveLegIK(rig.rightLeg, pelvisY - 0.05, 0, rFootY, rFootFwd, rig.thighL, rig.shinL, rig.ankleH);
+
+      rig.leftArm.shoulder.rotation.x = lArmPitch;
+      rig.leftArm.elbow.rotation.x = lElbowPitch;
+      rig.rightArm.shoulder.rotation.x = rArmPitch;
+      rig.rightArm.elbow.rotation.x = rElbowPitch;
+
+      // World-space crown & skull positions for real 3D Box3 collision detection & slow-mo tracking
+      walkerGroup.updateMatrixWorld(true);
+      const crownWorld = new THREE.Vector3();
+      rig.crownMarker.getWorldPosition(crownWorld);
+      const skullWorld = new THREE.Vector3();
+      rig.skull.getWorldPosition(skullWorld);
+      walkerState.lastCrownZ = crownWorld.z;
+
+      const headBox = new THREE.Box3(
+        new THREE.Vector3(skullWorld.x - 0.32, skullWorld.y - 0.37, skullWorld.z - 0.34),
+        new THREE.Vector3(skullWorld.x + 0.32, crownWorld.y, skullWorld.z + 0.34)
+      );
+
+      let isColliding = false;
+      let hitObstacleName = '';
+      let overheadY = (totalRiseIn + state.upstairsHeightIn) * INCH;
+
+      for (let i = 0; i < overheadColliders.length; i++) {
+        const col = overheadColliders[i];
+        const b = col.box;
+        if (headBox.intersectsBox(b)) {
+          isColliding = true;
+          hitObstacleName = col.name;
+          if (b.min.y < overheadY) overheadY = b.min.y;
+        }
+        const overlapsXZ = headBox.max.x >= b.min.x && headBox.min.x <= b.max.x &&
+                           headBox.max.z >= b.min.z && headBox.min.z <= b.max.z;
+        if (overlapsXZ && b.max.y >= skullWorld.y - 0.5) {
+          if (b.min.y < overheadY) overheadY = b.min.y;
+        }
+      }
+
+      if (isColliding && !walkerState.isColliding) {
+        walkerState.hitCount += 1;
+      }
+      walkerState.isColliding = isColliding;
+
+      const clearFt = overheadY - crownWorld.y;
+      const clearIn = clearFt * 12;
+
+      const lineH = Math.max(0.06, Math.abs(clearFt));
+      const inSlowMo = slowMoFactor < 0.96;
+      const beamScaleXZ = inSlowMo ? 1.45 : 1.0;
+      walkerState.clearLine.scale.set(beamScaleXZ, lineH, beamScaleXZ);
+      walkerState.clearLine.position.set(crownWorld.x, (crownWorld.y + overheadY) / 2, crownWorld.z);
+      walkerState.clearCap.position.set(crownWorld.x, overheadY - 0.03, crownWorld.z);
+
+      if (walkerState.collisionRing) {
+        const pulse = isColliding
+          ? (1.15 + 0.25 * Math.sin(performance.now() * 0.02))
+          : (inSlowMo ? (1.06 + 0.08 * Math.sin(performance.now() * 0.01)) : 1.0);
+        walkerState.collisionRing.scale.set(pulse, pulse, 1);
+        walkerState.collisionRing.position.set(crownWorld.x, crownWorld.y + 0.03, crownWorld.z);
+      }
+      if (rig.skull) {
+        rig.skull.material = isColliding ? materials.walkerSkinHit : materials.walkerSkin;
+      }
+
+      let colorHex = 0x34d399;
+      let badgeCls = 'mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      let badgeText = `Head Clear: +${clearIn.toFixed(1)}"`;
+      let colBadgeCls = 'mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40';
+      let colBadgeText = walkerState.hitCount === 0 ? 'COLLISION: CLEAR (0 Hits)' : `HITS THIS LOOP: ${walkerState.hitCount}`;
+
+      if (isColliding || clearIn < 0) {
+        colorHex = 0xf43f5e;
+        badgeCls = 'mono text-xs font-bold px-2 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-500/60';
+        badgeText = `HEAD HIT! ${clearIn.toFixed(1)}"`;
+        colBadgeCls = 'mono text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600/35 text-rose-100 border border-rose-400 animate-pulse';
+        colBadgeText = `COLLISION: ${hitObstacleName || 'CEILING'}`;
+      } else if (clearIn < 8.0) {
+        colorHex = 0xfbbf24;
+        badgeCls = 'mono text-xs font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/50';
+        badgeText = `Tight Clear: +${clearIn.toFixed(1)}"`;
+      }
+
+      walkerState.clearLineMat.color.setHex(colorHex);
+      if (walkerState.collisionRingMat) walkerState.collisionRingMat.color.setHex(colorHex);
+      if (materials.walkerOutline) {
+        materials.walkerOutline.color.setHex((isColliding || clearIn < 0) ? 0xf43f5e : (clearIn < 8.0 ? 0xfbbf24 : 0x38bdf8));
+      }
+
+      const badgeEl = document.getElementById('profile-clearance-badge');
+      if (badgeEl) {
+        badgeEl.className = badgeCls;
+        badgeEl.textContent = badgeText;
+      }
+      const colEl = document.getElementById('profile-collision-badge');
+      if (colEl) {
+        colEl.className = colBadgeCls;
+        colEl.textContent = colBadgeText;
+      }
+      const slowEl = document.getElementById('profile-slowmo-badge');
+      if (slowEl) {
+        if (inSlowMo) {
+          slowEl.className = 'mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-500/25 text-cyan-200 border border-cyan-400/70 shadow-[0_0_10px_rgba(34,211,238,0.45)]';
+          slowEl.textContent = `⏱ SLOW-MO ${effSpeed.toFixed(2)}x`;
+        } else {
+          slowEl.className = 'mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800/90 text-slate-300 border border-slate-600';
+          slowEl.textContent = `${effSpeed.toFixed(2)}x`;
+        }
+      }
+      const stepEl = document.getElementById('profile-step-info');
+      if (stepEl) {
+        stepEl.textContent = phaseLabel;
+      }
+
+      if (!walkerState.headLabel || !walkerState.headLabel.el.isConnected) {
+        walkerState.headLabel = registerFloatingLabel(badgeText, new THREE.Vector3(crownWorld.x, crownWorld.y + 0.8, crownWorld.z), 'emerald');
+      }
+      if (walkerState.headLabel && walkerState.headLabel.el) {
+        walkerState.headLabel.el.style.display = 'block';
+        const slowTag = inSlowMo ? ` • ${effSpeed.toFixed(2)}x` : '';
+        walkerState.headLabel.el.textContent = isColliding
+          ? `6'0" COLLISION! (${clearIn.toFixed(1)}")${slowTag}`
+          : `6'0" ${badgeText}${slowTag}`;
+        walkerState.headLabel.el.className = (isColliding || clearIn < 0)
+          ? 'dim-label dim-rose'
+          : (clearIn < 8 ? 'dim-label dim-amber' : 'dim-label dim-emerald');
+        walkerState.headLabel.pos.set(
+          crownWorld.x,
+          Math.min(overheadY - 0.35, crownWorld.y + Math.min(1.5, Math.max(0.55, clearFt * 0.5))),
+          crownWorld.z
+        );
+      }
+    }
+
+    function startProfileSim(isAutoCycle) {
+      tourState.active = false;
+      document.getElementById('movie-hud').classList.add('hidden');
+
+      autoLoopState.enabled = !!isAutoCycle;
+      if (isAutoCycle) {
+        autoLoopState.profileLoopsDone = 0;
+        walkerState.progress = 0;
+      }
+      walkerState.hitCount = 0;
+      walkerState.isColliding = false;
+      walkerState.slowMoFactor = 1.0;
+      walkerState.lastCrownZ = state.frontToStepsIn * INCH - 2.25;
+
+      if (!walkerState.profileMode) {
+        walkerState.savedOpacity = state.wallOpacity;
+      }
+      walkerState.profileMode = true;
+      walkerState.playing = true;
+      state.showWalker = true;
+      state.wallOpacity = 0.18;
+
+      const opSlider = document.getElementById('input-wall-op');
+      const opLbl = document.getElementById('val-wall-op');
+      if (opSlider) opSlider.value = 18;
+      if (opLbl) opLbl.textContent = '18%';
+
+      document.getElementById('profile-hud').classList.remove('hidden');
+      document.getElementById('btn-walker-play').textContent = 'Pause';
+      const lBadge = document.getElementById('profile-loop-badge');
+      if (lBadge) {
+        lBadge.textContent = autoLoopState.enabled
+          ? `Loop 1 / ${autoLoopState.profileLoopsTarget}`
+          : 'Manual Loop';
+      }
+      syncSeatButton();
+      syncWalkerVisibility();
+
+      // Rebuilds with steelBeamGroup & mainRightCeilMesh hidden and everything ghosted low-opacity
+      rebuildAll();
+
+      const W = state.roomWidthIn * INCH;
+      const zStepBottom = state.frontToStepsIn * INCH;
+      const zStepTop = (state.doorWallZIn - state.landingDepthIn) * INCH;
+      const chaseCenterX = W - (state.treadWidthIn + state.stringerThickIn * 2) * INCH / 2;
+      const midZ = (zStepBottom + zStepTop) / 2;
+
+      // Framed wide enough to clearly watch both the bottom turnaround and top doorway turnaround
+      camera.position.set(W - 21.8, 8.6, midZ);
+      controls.target.set(chaseCenterX, 8.4, midZ);
+      controls.update();
+    }
+
+    function exitProfileSim(restoreOpacity) {
+      walkerState.profileMode = false;
+      if (restoreOpacity !== false) autoLoopState.enabled = false;
+      document.getElementById('profile-hud').classList.add('hidden');
+      if (steelBeamGroup) steelBeamGroup.visible = true;
+      if (mainRightCeilMesh) mainRightCeilMesh.visible = true;
+
+      if (restoreOpacity !== false) {
+        state.wallOpacity = walkerState.savedOpacity || 0.45;
+        const opSlider = document.getElementById('input-wall-op');
+        const opLbl = document.getElementById('val-wall-op');
+        if (opSlider) opSlider.value = Math.round(state.wallOpacity * 100);
+        if (opLbl) opLbl.textContent = `${Math.round(state.wallOpacity * 100)}%`;
+        state.showWalker = false;
+        syncWalkerVisibility();
+        rebuildAll();
+      }
+    }
+
+    function toggleShowerSeat() {
+      state.enableShowerSeat = !state.enableShowerSeat;
+      const chk = document.getElementById('chk-shower-seat');
+      if (chk) chk.checked = state.enableShowerSeat;
+      walkerState.hitCount = 0;
+      syncSeatButton();
+      rebuildAll();
+    }
+
+    function syncSeatButton() {
+      const btn = document.getElementById('btn-seat-toggle');
+      if (!btn) return;
+      if (state.enableShowerSeat) {
+        btn.textContent = 'Shower Mod: ON';
+        btn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-200 border border-cyan-400/50';
+      } else {
+        btn.textContent = 'Shower Mod: OFF';
+        btn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600';
+      }
+    }
+
+    function toggleWalkerPlay() {
+      walkerState.playing = !walkerState.playing;
+      document.getElementById('btn-walker-play').textContent = walkerState.playing ? 'Pause' : 'Play';
+    }
+
+    function cycleWalkerSpeed() {
+      const speeds = [0.5, 1.0, 1.5];
+      const curIdx = speeds.findIndex(s => Math.abs(s - walkerState.speedMult) < 0.06);
+      const nextSpeed = speeds[(curIdx + 1) % speeds.length];
+      walkerState.speedMult = nextSpeed;
+      const spdSlider = document.getElementById('input-walker-speed');
+      const spdVal = document.getElementById('val-walker-speed');
+      if (spdSlider) spdSlider.value = nextSpeed.toFixed(2);
+      if (spdVal) spdVal.textContent = `${nextSpeed.toFixed(2)}x`;
+    }
+
+    // =========================================================================
+    // CAMERA PRESETS & UI CONTROLS
+    // =========================================================================
+    function setCameraView(preset) {
+      if (tourState.active) exitTour();
+      if (walkerState.profileMode) exitProfileSim(true);
+
+      const W = state.roomWidthIn * INCH;
+      const L = state.roomLengthIn * INCH;
+      const riseH = (state.ceilingHeightIn + state.joistFloorIn) * INCH;
+      const zStepBottom = state.frontToStepsIn * INCH;
+      const zStepTop = (state.doorWallZIn - state.landingDepthIn) * INCH;
+      const chaseCenterX = W - (state.treadWidthIn + state.stringerThickIn * 2) * INCH / 2;
+
+      if (preset === 'garage') {
+        camera.position.set(W * 0.48, 6.2, -10.5);
+        controls.target.set(W * 0.52, 4.8, L * 0.45);
+      } else if (preset === 'cnc') {
+        camera.position.set(W - 10.5, 5.8, zStepBottom - 7.5);
+        controls.target.set(chaseCenterX, 4.2, zStepBottom + 3.0);
+      } else if (preset === 'landing') {
+        camera.position.set(W - 11.5, riseH + 5.2, zStepTop + 1.5);
+        controls.target.set(chaseCenterX, riseH + 1.8, zStepTop + 1.2);
+      } else if (preset === 'bolts') {
+        state.highlightBolts = true;
+        document.getElementById('chk-bolts').checked = true;
+        rebuildAll();
+        camera.position.set(chaseCenterX - 3.6, riseH * 0.48, zStepBottom + 3.8);
+        controls.target.set(chaseCenterX + 0.6, riseH * 0.42, zStepBottom + 4.4);
+      } else if (preset === 'top') {
+        camera.position.set(W / 2, 42, L / 2 - 0.1);
+        controls.target.set(W / 2, 0, L / 2);
+      }
+      controls.update();
+    }
+
+    function togglePanel() {
+      document.getElementById('control-panel').classList.toggle('hidden');
+    }
+
+    function switchTab(tabName) {
+      ['stairs', 'shop', 'cutlist'].forEach(t => {
+        const panel = document.getElementById(`panel-${t}`);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          panel.classList.remove('hidden');
+          btn.className = 'py-1.5 text-xs font-semibold rounded-lg bg-sky-500/25 text-sky-200 border border-sky-500/40';
+        } else {
+          panel.classList.add('hidden');
+          btn.className = 'py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-slate-200';
+        }
+      });
+    }
+
+    function openAllDoors() {
+      state.rollUpOpenPct = 100;
+      state.extDoorAngleDeg = 105;
+      state.doubleDoorAngleDeg = 90;
+      state.upstairsDoorAngleDeg = 95;
+
+      const setUI = (id, val, lblId, text) => {
+        const el = document.getElementById(id);
+        const lbl = document.getElementById(lblId);
+        if (el) el.value = val;
+        if (lbl) lbl.textContent = text;
+      };
+      setUI('input-rollup', 100, 'val-rollup', '100%');
+      setUI('input-ext-door', 105, 'val-ext-door', '105°');
+      setUI('input-dbl-door', 90, 'val-dbl-door', '90°');
+      setUI('input-up-door', 95, 'val-up-door', '95°');
+      rebuildAll();
+    }
+
+    // =========================================================================
+    // CLICK-AND-DRAG MOVABLE SHELVES
+    // =========================================================================
+    function updatePointerNdc(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function onPointerDown(e) {
+      if (e.button !== 0 || !state.showShelves) return;
+      updatePointerNdc(e);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(shelfHitMeshes, false);
+      if (hits.length > 0) {
+        const sid = hits[0].object.userData.shelfId;
+        selectedShelfId = sid;
+        draggingShelfId = sid;
+        controls.enabled = false;
+        const shelf = shelves.find(s => s.id === sid);
+        if (raycaster.ray.intersectPlane(floorPlane, intersectPt)) {
+          dragOffset.set(shelf.xIn * INCH - intersectPt.x, 0, shelf.zIn * INCH - intersectPt.z);
+        }
+        updateSelectedShelfUI();
+        rebuildAll();
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!draggingShelfId) return;
+      updatePointerNdc(e);
+      raycaster.setFromCamera(pointerNdc, camera);
+      if (raycaster.ray.intersectPlane(floorPlane, intersectPt)) {
+        const shelf = shelves.find(s => s.id === draggingShelfId);
+        if (!shelf) return;
+        const nxIn = Math.round((intersectPt.x + dragOffset.x) / INCH);
+        const nzIn = Math.round((intersectPt.z + dragOffset.z) / INCH);
+        shelf.xIn = Math.max(14, Math.min(state.roomWidthIn - 14, nxIn));
+        shelf.zIn = Math.max(14, Math.min(state.roomLengthIn - 14, nzIn));
+        const grp = shelfGroupMap[shelf.id];
+        if (grp) grp.position.set(shelf.xIn * INCH, 0, shelf.zIn * INCH);
+        updateSelectedShelfUI();
+      }
+    }
+
+    function onPointerUp() {
+      if (draggingShelfId) {
+        draggingShelfId = null;
+        controls.enabled = true;
+      }
+    }
+
+    function updateSelectedShelfUI() {
+      const el = document.getElementById('selected-shelf-info');
+      if (!el) return;
+      const shelf = shelves.find(s => s.id === selectedShelfId);
+      el.textContent = shelf
+        ? `${shelf.label} @ X:${shelf.xIn}" Z:${shelf.zIn}"`
+        : 'Click any rack in 3D to drag it';
+    }
+
+    function rotateSelectedShelf() {
+      const shelf = shelves.find(s => s.id === selectedShelfId) || shelves[0];
+      if (!shelf) return;
+      selectedShelfId = shelf.id;
+      shelf.rotY = (shelf.rotY + Math.PI / 2) % (Math.PI * 2);
+      updateSelectedShelfUI();
+      rebuildAll();
+    }
+
+    function resetShelves() {
+      shelves = JSON.parse(JSON.stringify(defaultShelves));
+      selectedShelfId = null;
+      updateSelectedShelfUI();
+      rebuildAll();
+    }
+
+    // =========================================================================
+    // WASD + Q/E FREE-MOVE NAVIGATION & EVENT BINDINGS
+    // =========================================================================
+    function updateFreeMove(dt) {
+      const forward = (pressedKeys['w'] || pressedKeys['arrowup'] ? 1 : 0) - (pressedKeys['s'] || pressedKeys['arrowdown'] ? 1 : 0);
+      const strafe = (pressedKeys['d'] || pressedKeys['arrowright'] ? 1 : 0) - (pressedKeys['a'] || pressedKeys['arrowleft'] ? 1 : 0);
+      const vertical = (pressedKeys['e'] ? 1 : 0) - (pressedKeys['q'] ? 1 : 0);
+      if (!forward && !strafe && !vertical) return;
+
+      if (tourState.active) exitTour();
+      const speed = (pressedKeys['shift'] ? 22 : 11) * dt;
+
+      const fwdVec = new THREE.Vector3();
+      camera.getWorldDirection(fwdVec);
+      fwdVec.y = 0;
+      if (fwdVec.lengthSq() > 0.0001) fwdVec.normalize();
+
+      const rightVec = new THREE.Vector3().crossVectors(fwdVec, camera.up).normalize();
+      const delta = new THREE.Vector3();
+      delta.addScaledVector(fwdVec, forward * speed);
+      delta.addScaledVector(rightVec, strafe * speed);
+      delta.y += vertical * speed * 0.85;
+
+      camera.position.add(delta);
+      controls.target.add(delta);
+    }
+
+    function bindInputs() {
+      const sliderBindings = [
+        ['input-landing', 'val-landing', 'landingDepthIn', v => v === 0 ? '0" (Removed)' : `${v}"`],
+        ['input-joist', 'val-joist', 'joistFloorIn', v => `${v}"`],
+        ['input-risers', 'val-risers', 'numRisers', v => `${v} Risers`],
+        ['input-part-len', 'val-part-len', 'partitionWallLenIn', v => `${v}"`],
+        ['input-cove-open', 'val-cove-open', 'stepCoveOpeningIn', v => `${v}"`],
+        ['input-bench-depth', 'val-bench-depth', 'showerBenchDepthIn', v => `${v}"`],
+        ['input-bench-height', 'val-bench-height', 'showerBenchHeightIn', v => `${v}"`],
+        ['input-rollup', 'val-rollup', 'rollUpOpenPct', v => `${v}%`],
+        ['input-ext-door', 'val-ext-door', 'extDoorAngleDeg', v => `${v}°`],
+        ['input-ext-pos', 'val-ext-pos', 'extDoorFromFrontIn', v => `${v}"`],
+        ['input-dbl-door', 'val-dbl-door', 'doubleDoorAngleDeg', v => `${v}°`],
+        ['input-up-door', 'val-up-door', 'upstairsDoorAngleDeg', v => `${v}°`],
+        ['input-cnc-gap', 'val-cnc-gap', 'cncClearanceIn', v => `${v}"`]
+      ];
+
+      sliderBindings.forEach(([inputId, lblId, key, fmt]) => {
+        const el = document.getElementById(inputId);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          const val = parseFloat(el.value);
+          state[key] = val;
+          document.getElementById(lblId).textContent = fmt(val);
+          walkerState.hitCount = 0;
+          rebuildAll();
+        });
+      });
+
+      const opEl = document.getElementById('input-wall-op');
+      opEl.addEventListener('input', () => {
+        state.wallOpacity = parseFloat(opEl.value) / 100;
+        document.getElementById('val-wall-op').textContent = `${opEl.value}%`;
+        rebuildAll();
+      });
+
+      const chkBindings = [
+        ['chk-shower-seat', 'enableShowerSeat', () => { syncSeatButton(); walkerState.hitCount = 0; }],
+        ['chk-up-outward', 'upstairsDoorOutward'],
+        ['chk-bolts', 'highlightBolts'],
+        ['chk-riser-bars', 'showRiserBars'],
+        ['chk-ceiling', 'showCeiling'],
+        ['chk-dims', 'showDims'],
+        ['chk-cnc', 'showCnc'],
+        ['chk-shelves', 'showShelves']
+      ];
+      const spdSlider = document.getElementById('input-walker-speed');
+      if (spdSlider) {
+        spdSlider.addEventListener('input', () => {
+          const ratio = parseFloat(spdSlider.value);
+          walkerState.speedMult = ratio;
+          const spdVal = document.getElementById('val-walker-speed');
+          if (spdVal) spdVal.textContent = `${ratio.toFixed(2)}x`;
+        });
+      }
+
+      const scrub = document.getElementById('input-walker-scrub');
+      scrub.addEventListener('input', () => {
+        walkerState.playing = false;
+        document.getElementById('btn-walker-play').textContent = 'Play';
+        walkerState.progress = parseFloat(scrub.value) / 100;
+        updateWalker(0);
+      });
+
+      // Keyboard WASD / Q / E / R
+      window.addEventListener('keydown', e => {
+        if (e.target.tagName === 'INPUT') return;
+        const k = e.key.toLowerCase();
+        pressedKeys[k] = true;
+        if (k === 'r' && selectedShelfId) rotateSelectedShelf();
+      });
+      window.addEventListener('keyup', e => {
+        pressedKeys[e.key.toLowerCase()] = false;
+      });
+
+      // Touch/Mouse On-Screen Nav Pad
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const k = btn.dataset.key;
+        const start = e => { e.preventDefault(); pressedKeys[k] = true; btn.classList.add('active'); };
+        const end = () => { pressedKeys[k] = false; btn.classList.remove('active'); };
+        btn.addEventListener('pointerdown', start);
+        btn.addEventListener('pointerup', end);
+        btn.addEventListener('pointerleave', end);
+        btn.addEventListener('pointercancel', end);
+      });
+    }
+
+    function updateFloatingLabels() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const tempV = new THREE.Vector3();
+      for (let i = 0; i < floatingLabels.length; i++) {
+        const item = floatingLabels[i];
+        tempV.copy(item.pos).project(camera);
+        if (tempV.z > 1) {
+          item.el.style.opacity = '0';
+        } else {
+          item.el.style.opacity = '1';
+          item.el.style.left = `${(tempV.x * 0.5 + 0.5) * w}px`;
+          item.el.style.top = `${(-tempV.y * 0.5 + 0.5) * h}px`;
+        }
+      }
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      if (tourState.active) {
+        updateTour(dt);
+      } else {
+        updateFreeMove(dt);
+        controls.update();
+      }
+
+      updateWalker(dt);
+      updateFloatingLabels();
+      renderer.render(scene, camera);
+    }
+
+    // Boot Sequence on Window Load
+    window.onload = function () {
+      initThree();
+      buildWalkerRig();
+      bindInputs();
+      rebuildAll();
+      // Start baked Auto-Loop (Movie Tour -> 5x 6ft Profile Sim -> Movie Tour) immediately on load
+      startWalkthroughTour(true);
+      animate();
+    };
+  </script>
+</body>
+</html>

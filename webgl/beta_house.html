@@ -1,0 +1,2634 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Unified Two-Story Garage & Robot Laundry 3D Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #0b1120; color: #f1f5f9;
+      font-family: 'Inter', system-ui, sans-serif;
+      user-select: none; -webkit-user-select: none;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    #canvas-container { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; }
+    canvas { display: block; outline: none; }
+    #cvOverlayCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 9; }
+    #labels-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .slim-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .slim-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    .slim-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.55); border-radius: 99px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 5px;
+      border-radius: 99px; background: #334155; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%;
+      background: #38bdf8; border: 2px solid #0f172a; cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+    .dim-label {
+      position: absolute; transform: translate(-50%, -50%);
+      padding: 2px 7px; border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;
+      white-space: nowrap; border: 1px solid rgba(148, 163, 184, 0.4);
+      background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); transition: opacity 0.15s ease;
+    }
+    .dim-sky { border-color: rgba(56, 189, 248, 0.65); color: #bae6fd; background: rgba(12, 74, 110, 0.88); }
+    .dim-amber { border-color: rgba(251, 191, 36, 0.65); color: #fef3c7; background: rgba(120, 53, 15, 0.88); }
+    .dim-emerald { border-color: rgba(52, 211, 153, 0.65); color: #d1fae5; background: rgba(6, 78, 59, 0.90); }
+    .dim-purple { border-color: rgba(192, 132, 252, 0.65); color: #f3e8ff; background: rgba(88, 28, 135, 0.88); }
+    .dim-rose { border-color: rgba(251, 113, 133, 0.8); color: #ffe4e6; background: rgba(136, 19, 55, 0.94); }
+    .nav-btn {
+      width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700;
+      background: rgba(30, 41, 59, 0.88); border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #e2e8f0; cursor: pointer; touch-action: manipulation;
+    }
+    .nav-btn:hover, .nav-btn.active { background: rgba(14, 165, 233, 0.35); border-color: #38bdf8; color: #fff; }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport, 2D CV Bounding-Box Canvas & 3D Floating Labels -->
+  <div id="canvas-container"></div>
+  <canvas id="cvOverlayCanvas"></canvas>
+  <div id="labels-layer"></div>
+
+  <!-- TOP HEADER & CAMERA PRESETS BAR -->
+  <header class="fixed top-2 left-2 right-2 z-20 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+    <div class="glass-panel rounded-xl px-3 py-1.5 flex items-center gap-2 pointer-events-auto">
+      <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+      <span class="font-bold text-xs sm:text-sm tracking-tight text-slate-100">Full House, Garage &amp; Robot Laundry 3D</span>
+      <span class="mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800/90 text-sky-300 border border-slate-700 hidden xl:inline-block">Garage: 404"×290"</span>
+      <span class="mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800/90 text-amber-300 border border-amber-500/40 hidden xl:inline-block">Laundry: 196"×90"</span>
+    </div>
+
+    <div class="glass-panel rounded-xl p-1 flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full pointer-events-auto">
+      <button onclick="setCameraView('extOrbit')" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-sky-600/25 hover:bg-sky-600/40 text-sky-200 border border-sky-500/40 whitespace-nowrap">Exterior Orbit</button>
+      <button onclick="setCameraView('frontYard')" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 whitespace-nowrap">Front Yard</button>
+      <button onclick="setCameraView('driveway')" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 whitespace-nowrap">Driveway/Garage</button>
+      <button onclick="setCameraView('rearDbl')" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 whitespace-nowrap">2nd-Flr Dbl Doors</button>
+      <button onclick="setCameraView('courtyard')" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 whitespace-nowrap">Courtyard/Carport</button>
+      <button onclick="setCameraView('top')" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 whitespace-nowrap">Top Plan</button>
+      <span class="text-slate-600 px-0.5">|</span>
+      <button onclick="setCameraView('garage')" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 whitespace-nowrap">Garage Entry</button>
+      <button onclick="setCameraView('laundryWalkin')" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 whitespace-nowrap">Laundry Room</button>
+      <button onclick="startProfileSim()" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 whitespace-nowrap">6ft Profile Sim</button>
+      <button id="btn-cv-tour" onclick="toggleCvTour()" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/50 whitespace-nowrap">🎬 CV Tour</button>
+      <span class="text-slate-600 px-0.5">|</span>
+      <button id="btn-ext-roof" onclick="cycleExtRoof()" class="px-2 py-1 rounded-lg text-[10px] mono bg-amber-600/20 hover:bg-amber-600/35 text-amber-200 border border-amber-500/40 whitespace-nowrap">Roof: Shingles</button>
+      <button id="btn-ext-walls" onclick="cycleExtWalls()" class="px-2 py-1 rounded-lg text-[10px] mono bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-200 border border-emerald-500/40 whitespace-nowrap">Walls: Brick</button>
+      <button id="btn-terrain" onclick="toggleTerrain()" class="px-2 py-1 rounded-lg text-[10px] mono bg-slate-800/80 hover:bg-slate-700 text-emerald-300 border border-slate-700 whitespace-nowrap">Yard: ON</button>
+      <button onclick="togglePanel()" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-600/25 hover:bg-sky-600/40 text-sky-200 border border-sky-500/40 whitespace-nowrap">Controls</button>
+    </div>
+  </header>
+
+  <!-- QUICK CONTROLS HINT BAR -->
+  <div class="fixed top-14 left-2.5 z-20 hidden md:flex items-center gap-2 glass-panel rounded-lg px-2.5 py-1 text-[11px] text-slate-300 pointer-events-none">
+    <span><strong class="text-sky-300 mono">WASD</strong> Move</span>
+    <span class="text-slate-600">•</span>
+    <span><strong class="text-sky-300 mono">Q/E</strong> Down/Up</span>
+    <span class="text-slate-600">•</span>
+    <span><strong class="text-amber-300">Drag Garage Rack</strong> (<span class="mono">R</span> Rotate)</span>
+    <span class="text-slate-600">•</span>
+    <span><strong class="text-emerald-300">Click Laundry Bin</strong> QR &amp; Robot Fetch</span>
+  </div>
+
+  <!-- CINEMATIC CV BANNER -->
+  <div id="cvBanner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-30 glass-panel border-2 border-sky-400 rounded-xl px-4 py-2 text-center pointer-events-none max-w-[90vw]">
+    <div id="cvBannerTitle" class="mono text-xs font-bold text-sky-300">SCANNING BAY 1</div>
+    <div id="cvBannerSub" class="mono text-[10px] text-slate-300 mt-0.5">Decoding AprilTag + QR</div>
+  </div>
+
+  <!-- COLLAPSIBLE RIGHT CONTROLS SIDEBAR (HIDDEN BY DEFAULT) -->
+  <aside id="control-panel" class="fixed top-16 right-2.5 bottom-20 w-[335px] max-w-[92vw] z-30 glass-panel rounded-2xl flex flex-col overflow-hidden hidden">
+    <div class="grid grid-cols-4 border-b border-slate-700/70 bg-slate-900/60 p-1 gap-1 text-[10.5px] font-semibold">
+      <button id="tab-building" onclick="switchTab('building')" class="py-1.5 rounded-lg bg-sky-500/25 text-sky-200 border border-sky-500/40">Building</button>
+      <button id="tab-garage" onclick="switchTab('garage')" class="py-1.5 rounded-lg text-slate-400 hover:text-slate-200">Garage</button>
+      <button id="tab-laundry" onclick="switchTab('laundry')" class="py-1.5 rounded-lg text-slate-400 hover:text-slate-200">Laundry</button>
+      <button id="tab-robot" onclick="switchTab('robot')" class="py-1.5 rounded-lg text-slate-400 hover:text-slate-200">Robot/Inv</button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto slim-scroll p-3.5 space-y-3.5 text-xs">
+      <!-- TAB 1: BUILDING & VIEWS -->
+      <div id="panel-building" class="space-y-3">
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-amber-500/35 space-y-2.5">
+          <span class="font-semibold text-amber-300 block">Full House Shell &amp; Roof Frame</span>
+          <div>
+            <span class="text-slate-300 block mb-1">House Roof Mode</span>
+            <div class="grid grid-cols-4 gap-1">
+              <button onclick="setExtRoofMode('shingles')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] mono">Shingles</button>
+              <button onclick="setExtRoofMode('xray')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] mono">X-Ray</button>
+              <button onclick="setExtRoofMode('rafters')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] mono">Rafters</button>
+              <button onclick="setExtRoofMode('hidden')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] mono">Hidden</button>
+            </div>
+          </div>
+          <div>
+            <span class="text-slate-300 block mb-1">Exterior Brick &amp; Siding</span>
+            <div class="grid grid-cols-4 gap-1">
+              <button onclick="setExtWallMode('brick')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] mono">Brick</button>
+              <button onclick="setExtWallMode('cutaway')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] mono">Cut 35%</button>
+              <button onclick="setExtWallMode('frame')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] mono">Frame</button>
+              <button onclick="setExtWallMode('hidden')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] mono">Hidden</button>
+            </div>
+          </div>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Sloped Hillside Yard &amp; Steps</span><input id="chk-terrain" type="checkbox" checked class="accent-emerald-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Exposed 3D Wood Rafters</span><input id="chk-rafters" type="checkbox" checked class="accent-amber-400" /></label>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">2nd-Flr Rear Double Door</span><span id="val-ext-dbl2" class="mono text-sky-300">0°</span></div><input id="input-ext-dbl2" type="range" min="0" max="110" step="5" value="0" /></div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">Exterior Single Doors (Out)</span><span id="val-ext-sgl" class="mono text-sky-300">0°</span></div><input id="input-ext-sgl" type="range" min="0" max="110" step="5" value="0" /></div>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2">
+          <span class="font-semibold text-sky-300 block">Interior Modules &amp; Cutaways</span>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Show Floor 1 (Garage &amp; Stairs)</span><input id="chk-f1" type="checkbox" checked class="accent-sky-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Show Floor 2 (Robot Laundry)</span><input id="chk-f2" type="checkbox" checked class="accent-amber-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Show 2nd-Floor Connector Slab</span><input id="chk-connector" type="checkbox" checked class="accent-emerald-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Laundry X-Ray Studs</span><input id="chk-lxray" type="checkbox" class="accent-sky-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Show 3D Dimension Labels</span><input id="chk-dims" type="checkbox" checked class="accent-sky-400" /></label>
+          <div class="pt-1">
+            <div class="flex justify-between mb-1"><span class="text-slate-300">Garage Wall Cutaway Opacity</span><span id="val-wall-op" class="mono text-sky-300">45%</span></div>
+            <input id="input-wall-op" type="range" min="10" max="100" step="5" value="45" />
+          </div>
+          <div class="pt-1">
+            <span class="text-slate-300 block mb-1">Laundry Roof Mode</span>
+            <div class="grid grid-cols-3 gap-1">
+              <button onclick="setLaundryRoof('drywall')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] mono">Drywall</button>
+              <button onclick="setLaundryRoof('translucent')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] mono">Glass</button>
+              <button onclick="setLaundryRoof('hidden')" class="py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] mono">Open</button>
+            </div>
+          </div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-1 mono text-[10.5px] text-slate-300">
+          <div class="font-sans font-semibold text-emerald-300 text-xs mb-1">1:1 Full House Footprint</div>
+          <div>• Main Wing: <span class="text-sky-300">45'L × 33.7'W (Gambrel)</span></div>
+          <div>• Ranch + Carport: <span class="text-amber-300">21.7'D × 44'W (L-Wing)</span></div>
+          <div>• Floor 2 Elev: <span id="stat-elev" class="text-emerald-300">122.0" (10' 2")</span></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: GARAGE & STAIRS -->
+      <div id="panel-garage" class="space-y-3 hidden">
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2.5">
+          <div class="flex justify-between"><span class="font-semibold text-sky-300">Staircase &amp; Cove</span><span id="val-run-badge" class="mono text-[10px] text-emerald-300">Run: 140"</span></div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">Upper Landing Depth</span><span id="val-landing" class="mono text-emerald-300">0"</span></div><input id="input-landing" type="range" min="0" max="36" step="1" value="0" /></div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">Joist + Floor Thickness</span><span id="val-joist" class="mono text-sky-300">11"</span></div><input id="input-joist" type="range" min="8" max="16" step="0.5" value="11" /></div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">Riser Count</span><span id="val-risers" class="mono text-sky-300">16</span></div><input id="input-risers" type="range" min="14" max="18" step="1" value="16" /></div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">Right Partition Length</span><span id="val-part-len" class="mono text-sky-300">111"</span></div><input id="input-part-len" type="range" min="60" max="145" step="1" value="111" /></div>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Optional Shower Mod</span><input id="chk-shower-seat" type="checkbox" class="accent-cyan-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Highlight 3/8" Inside Bolts</span><input id="chk-bolts" type="checkbox" class="accent-amber-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">4" Code Riser Blocker Bars</span><input id="chk-riser-bars" type="checkbox" checked class="accent-sky-400" /></label>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2.5">
+          <span class="font-semibold text-emerald-300 block">Garage Doors, CNC &amp; Racks</span>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">Roll-Up Doors Open %</span><span id="val-rollup" class="mono text-sky-300">100%</span></div><input id="input-rollup" type="range" min="0" max="100" step="5" value="100" /></div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">36" Ext Metal Door</span><span id="val-ext-door" class="mono text-sky-300">105°</span></div><input id="input-ext-door" type="range" min="0" max="115" step="5" value="105" /></div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">76" Under-Stair Double Door</span><span id="val-dbl-door" class="mono text-sky-300">90°</span></div><input id="input-dbl-door" type="range" min="0" max="110" step="5" value="90" /></div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">CNC Clearance to Steps</span><span id="val-cnc-gap" class="mono text-sky-300">36"</span></div><input id="input-cnc-gap" type="range" min="18" max="60" step="1" value="36" /></div>
+          <div id="selected-shelf-info" class="mono text-[10.5px] text-amber-200 bg-slate-800/80 px-2 py-1.5 rounded-lg border border-slate-700">Click any garage rack to drag it</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="rotateSelectedShelf()" class="py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 font-semibold">Rotate 90° (R)</button>
+            <button onclick="resetShelves()" class="py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600">Reset Racks</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: LAUNDRY & RACK -->
+      <div id="panel-laundry" class="space-y-3 hidden">
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2.5">
+          <div class="flex justify-between"><span class="font-semibold text-amber-300">Monolithic Baker's Rack</span><span id="lbl-l-bays" class="mono text-[10px] text-emerald-300">3 Bays • 144"</span></div>
+          <div class="grid grid-cols-4 gap-1 mono text-[10px]">
+            <button onclick="setLaundryBays(1)" class="l-bay-btn py-1 rounded bg-slate-800 border border-slate-700">1 Bay</button>
+            <button onclick="setLaundryBays(2)" class="l-bay-btn py-1 rounded bg-slate-800 border border-slate-700">2 Bays</button>
+            <button onclick="setLaundryBays(3)" class="l-bay-btn py-1 rounded bg-sky-500/25 border border-sky-400 text-sky-200 font-bold">3 Bays</button>
+            <button onclick="setLaundryBays(4)" class="l-bay-btn py-1 rounded bg-slate-800 border border-slate-700">4 Bays</button>
+          </div>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">Wire Shelf Tiers</span><span id="val-l-tiers" class="mono text-sky-300">8</span></div><input id="in-l-tiers" type="range" min="4" max="12" step="1" value="8" /></div>
+          <div class="grid grid-cols-2 gap-1 mono text-[10px]">
+            <button id="btn-l-slotted" onclick="setLaundryBinMode('slotted')" class="py-1.5 rounded bg-emerald-600/25 border border-emerald-500 text-emerald-200 font-bold">Slotted Rails</button>
+            <button id="btn-l-nested" onclick="setLaundryBinMode('nested')" class="py-1.5 rounded bg-slate-800 border border-slate-700 text-slate-300">Nested Stacks</button>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2.5">
+          <span class="font-semibold text-sky-300 block">Desks, Tie-Beams &amp; Electrical</span>
+          <div class="grid grid-cols-2 gap-1.5 mono text-[10px]">
+            <button onclick="setDesksHeight(30)" class="py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600">Desks Sit (30")</button>
+            <button onclick="setDesksHeight(42)" class="py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600">Desks Stand (42")</button>
+          </div>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">3× White 4×4 Tie-Beams</span><input id="chk-l-beams" type="checkbox" checked class="accent-sky-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Show 12/2 &amp; 14/2 Romex</span><input id="chk-l-wire" type="checkbox" checked class="accent-amber-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">Show 4K CV Camera FOVs</span><input id="chk-l-fov" type="checkbox" checked class="accent-rose-400" /></label>
+          <label class="flex items-center justify-between cursor-pointer"><span class="text-slate-300">LED Night Mode</span><input id="chk-l-night" type="checkbox" class="accent-amber-400" /></label>
+          <div><div class="flex justify-between mb-1"><span class="text-slate-300">Recessed LED Dimmer</span><span id="val-l-dim" class="mono text-amber-300">50%</span></div><input id="in-l-dim" type="range" min="0" max="100" step="5" value="50" /></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: ROBOT & INVENTORY -->
+      <div id="panel-robot" class="space-y-3 hidden">
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2">
+          <div class="flex justify-between items-center">
+            <span class="font-semibold text-sky-300">20lb AS/RS Stacker Robot</span>
+            <span id="lbl-bot-bins" class="mono text-[10px] text-emerald-300">0 Bins</span>
+          </div>
+          <div id="botStatusLbl" class="px-2 py-1 rounded bg-slate-950 border border-sky-500/40 mono text-[10px] text-sky-300 font-bold text-center">HOMED HIGH (78") • BRASS CORNER</div>
+          <div class="grid grid-cols-2 gap-1.5 mono text-[10px]">
+            <button onclick="commandRobotLowPick()" class="py-1.5 rounded bg-sky-500/20 border border-sky-400 text-sky-200 hover:bg-sky-500/30 font-bold">⬇ Low Pick</button>
+            <button onclick="commandRobotHighPick()" class="py-1.5 rounded bg-amber-500/20 border border-amber-400 text-amber-200 hover:bg-amber-500/30 font-bold">⬆ Top Pick</button>
+            <button onclick="commandRobotFetch(selectedBinId)" class="py-1.5 rounded bg-emerald-500/20 border border-emerald-400 text-emerald-200 hover:bg-emerald-500/30 font-bold">🤖 Fetch Sel</button>
+            <button onclick="commandRobotReturn()" class="py-1.5 rounded bg-slate-800 border border-sky-500/50 text-sky-200 hover:bg-slate-700 font-bold">↩ Return</button>
+          </div>
+          <button onclick="commandRobotPark()" class="w-full py-1.5 rounded bg-amber-500/15 border border-amber-500/60 text-amber-200 hover:bg-amber-500/25 mono text-[10px] font-bold">⌂ Brass Corner High Park (78")</button>
+          <div class="pt-1">
+            <span class="text-slate-300 text-[10px] mono">Delivery Target:</span>
+            <select id="in-bot-target" class="w-full mt-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] mono text-slate-200">
+              <option value="entrance" selected>Doorway Handoff (Brass Curve)</option>
+              <option value="desk1">Desk 1 (Sit 30")</option>
+              <option value="desk2">Desk 2 (Stand 42")</option>
+            </select>
+          </div>
+          <div class="pt-1 space-y-1.5 mono text-[10px]">
+            <div><div class="flex justify-between"><span>Track S</span><span id="vJogZ" class="text-sky-300">16.5"</span></div><input id="inJogZ" type="range" min="14" max="188" step="0.5" value="16.5" /></div>
+            <div><div class="flex justify-between"><span>Lift Y</span><span id="vJogY" class="text-sky-300">78"</span></div><input id="inJogY" type="range" min="8" max="105" step="0.5" value="78" /></div>
+            <div><div class="flex justify-between"><span>Fork X</span><span id="vJogX" class="text-sky-300">0"</span></div><input id="inJogX" type="range" min="-14" max="17" step="0.5" value="0" /></div>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 space-y-2">
+          <span class="font-semibold text-emerald-300 block">Electronics Bin Inventory</span>
+          <input id="inInvSearch" type="text" placeholder="Search MOSFET, 10k, JST, B1..." class="w-full px-2 py-1.5 rounded bg-slate-950 border border-sky-500/40 text-xs mono text-white focus:outline-none focus:border-sky-400" />
+          <div id="invList" class="space-y-1.5 max-h-52 overflow-y-auto slim-scroll"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- BIN QR INSPECTOR POPUP -->
+  <div id="binInspectorPop" class="hidden fixed bottom-20 left-3 z-30 w-72 max-w-[90vw] glass-panel border-emerald-400/80 rounded-xl p-3 mono text-xs">
+    <div class="flex items-start justify-between gap-2 border-b border-slate-700 pb-2">
+      <div class="flex items-center gap-2">
+        <canvas id="popQrCanvas" width="44" height="44" class="rounded bg-white p-0.5 shrink-0"></canvas>
+        <div>
+          <div id="popBinId" class="text-emerald-300 font-bold text-xs">B1-T1R1-C1</div>
+          <div id="popBinCat" class="text-[10px] text-white font-semibold">MOSFETs &amp; Drivers</div>
+          <div id="popBinSlot" class="text-[9px] text-slate-400">Bay 1 • Y=28"</div>
+        </div>
+      </div>
+      <button onclick="document.getElementById('binInspectorPop').classList.add('hidden')" class="text-slate-400 hover:text-white">✕</button>
+    </div>
+    <div id="popPartsList" class="my-2 space-y-1 max-h-28 overflow-y-auto slim-scroll text-[10px]"></div>
+    <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-700">
+      <button onclick="fetchSelectedFromPopup()" class="py-1.5 rounded bg-emerald-600/25 border border-emerald-400 text-emerald-200 hover:bg-emerald-600/40 font-bold text-[10px]">🤖 Fetch Robot</button>
+      <button onclick="focusSelectedBinCam()" class="py-1.5 rounded bg-slate-800 border border-sky-500/60 text-sky-200 hover:bg-slate-700 font-bold text-[10px]">🎯 Focus Cam</button>
+    </div>
+  </div>
+
+  <!-- FULL BUILDING TOUR BOTTOM HUD -->
+  <div id="movie-hud" class="fixed bottom-3 left-3 z-20 glass-panel rounded-2xl px-3.5 py-2 flex flex-wrap items-center gap-2.5 max-w-[92vw] hidden">
+    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+    <span class="font-bold text-xs text-emerald-300 uppercase">Full Two-Story Tour</span>
+    <span id="tour-stage-label" class="mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">Garage Entry</span>
+    <button id="btn-tour-pause" onclick="toggleTourPause()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-600">Pause</button>
+    <button id="btn-tour-speed" onclick="cycleTourSpeed()" class="mono px-2 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-600">1.0x</button>
+    <button onclick="exitTour()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-500/40">Exit</button>
+  </div>
+
+  <!-- 6FT PROFILE SIM BOTTOM HUD -->
+  <div id="profile-hud" class="fixed bottom-3 left-3 z-20 glass-panel rounded-2xl px-3.5 py-2.5 space-y-2 max-w-[94vw] sm:max-w-[680px] hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+        <span class="font-bold text-xs text-amber-300 uppercase">6' 0" Profile Sim</span>
+        <span id="profile-clearance-badge" class="mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Head Clear: +39.0"</span>
+        <span id="profile-collision-badge" class="mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">CLEAR (0 Hits)</span>
+        <span id="profile-slowmo-badge" class="mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600">1.00x</span>
+      </div>
+      <span id="profile-step-info" class="mono text-[11px] text-slate-300">Approach</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btn-seat-toggle" onclick="toggleShowerSeat()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600">Shower Mod: OFF</button>
+      <button id="btn-walker-play" onclick="toggleWalkerPlay()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40">Pause</button>
+      <div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/75 border border-slate-700 min-w-[155px]">
+        <span class="mono text-[10px] text-sky-300">Speed <span id="val-walker-speed">1.00x</span></span>
+        <input id="input-walker-speed" type="range" min="0.25" max="2.0" step="0.05" value="1.0" class="w-20" />
+      </div>
+      <div class="flex-1 min-w-[115px] flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/55 border border-slate-700">
+        <span class="mono text-[10px] text-slate-400">Scrub</span>
+        <input id="input-walker-scrub" type="range" min="0" max="100" step="0.5" value="0" />
+      </div>
+      <button onclick="exitProfileSim()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600">Exit</button>
+    </div>
+  </div>
+
+  <!-- LAUNDRY CV TOUR TIMELINE BAR -->
+  <div id="cvTimelineBar" class="hidden fixed bottom-3 left-3 z-20 w-[92vw] max-w-xl glass-panel border-sky-500/50 rounded-xl px-3 py-2 mono">
+    <div class="flex items-center justify-between gap-2 text-[10px] mb-1.5">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-400/50 font-bold text-[9px] shrink-0">● REC CV TOUR</span>
+        <span id="cvChapterLbl" class="text-sky-300 font-bold truncate">01 • WALL CAMERA ARRAY</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="cvTimeLbl" class="text-slate-300 font-bold">00:00 / 00:32</span>
+        <button onclick="stopCvTour()" class="px-2 py-0.5 rounded bg-slate-900 border border-rose-400/60 text-rose-300 hover:bg-rose-500/20 text-[9px] font-bold">STOP</button>
+      </div>
+    </div>
+    <div id="cvScrubTrack" class="w-full h-2 rounded-full bg-slate-950 border border-slate-700 overflow-hidden cursor-pointer">
+      <div id="cvScrubFill" class="h-full bg-gradient-to-r from-sky-400 via-emerald-400 to-amber-400 w-0"></div>
+    </div>
+  </div>
+
+  <!-- ON-SCREEN TOUCH/MOUSE WASD + Q/E NAV PAD -->
+  <div class="fixed bottom-3 right-3 z-20 glass-panel rounded-xl p-1.5 flex flex-col gap-1 items-center">
+    <div class="flex gap-1">
+      <button class="nav-btn" data-key="q" title="Down (Q)">Q</button>
+      <button class="nav-btn" data-key="w" title="Forward (W)">W</button>
+      <button class="nav-btn" data-key="e" title="Up (E)">E</button>
+    </div>
+    <div class="flex gap-1">
+      <button class="nav-btn" data-key="a" title="Left (A)">A</button>
+      <button class="nav-btn" data-key="s" title="Back (S)">S</button>
+      <button class="nav-btn" data-key="d" title="Right (D)">D</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. UNIFIED SCALE, FLOOR 1 (GARAGE) & FLOOR 2 (LAUNDRY) STATE
+    // =========================================================================
+    const INCH = 1 / 12;
+
+    const gState = {
+      roomLengthIn: 404,
+      roomWidthIn: 290,
+      ceilingHeightIn: 111,
+      joistFloorIn: 11,
+      poleSizeIn: 8,
+      pole1ZIn: 125,
+      poleSpacingIn: 146,
+      rearBeamFromBackIn: 84,
+      frontToStepsIn: 119,
+      doorWallZIn: 259,
+      treadWidthIn: 32.5,
+      stringerThickIn: 1.5,
+      numRisers: 16,
+      partitionWallLenIn: 111,
+      upstairsWidthIn: 43,
+      upstairsDepthIn: 115,
+      upstairsHeightIn: 92,
+      landingDepthIn: 0,
+      stepCoveOpeningIn: 109,
+      enableShowerSeat: false,
+      showerBenchDepthIn: 20,
+      showerBenchHeightIn: 18,
+      showerBenchThickIn: 4,
+      rollUpOpenPct: 100,
+      doubleDoorWIn: 76,
+      brickToBackIn: 94,
+      doubleDoorAngleDeg: 90,
+      extDoorFromFrontIn: 16,
+      extDoorAngleDeg: 105,
+      upstairsDoorWIn: 28,
+      upstairsDoorAngleDeg: 95,
+      upstairsDoorOutward: true,
+      cncClearanceIn: 36,
+      wallOpacity: 0.45,
+      highlightBolts: false,
+      showRiserBars: true,
+      showCeiling: true,
+      showDims: true,
+      showCnc: true,
+      showShelves: true,
+      showFloor1: true,
+      showFloor2: true,
+      showConnector: true,
+      showWalker: false
+    };
+
+    const lState = {
+      length: 196, width: 90, tallH: 129, shortH: 93,
+      floorThk: 0.75, backFurringThk: 1.5, shortStudOC: 14, studOC: 16,
+      drywallThk: 0.625, plywoodThk: 0.75,
+      ceilMode: 'drywall', // 'drywall' | 'translucent' | 'hidden'
+      xray: false,
+      entrance: { pos: 65, width: 34, height: 80, trim: 3.5 },
+      wd: { zPos: 4.6, xShift: 0, w: 27, d: 30.5, h: 74.5, vent: 5 },
+      wdWall: { enabled: true, pos: 38.7, depth: 36.5, thk: 4.5 },
+      beams: { enabled: true, size: 3.5, y: 94 },
+      desks: [
+        { id: 'desk1', zPos: 44, w: 72, d: 28, h: 30 },
+        { id: 'desk2', zPos: 117, w: 78, d: 28, h: 42 }
+      ],
+      rack: { bays: 3, zOffset: 45.5, wallGap: 1, depth: 18, bayWidth: 48, tiers: 8 },
+      bins: { show: true, mode: 'slotted', slotPitch: 4.25 },
+      elec: {
+        ledCols: 2, ledRows: 6, ledDimmer: 50, nightMode: false, showWiring: true,
+        switchPos: { z: 10, y: 48 },
+        outlets: [
+          { id: 'S1', wall: 'short', pos: 64, y: 48 }, { id: 'S2', wall: 'short', pos: 116, y: 48 }, { id: 'S3', wall: 'short', pos: 168, y: 48 },
+          { id: 'T1', wall: 'tall', pos: 40, y: 48 }, { id: 'T2', wall: 'tall', pos: 104, y: 48 }, { id: 'T3', wall: 'tall', pos: 168, y: 48 },
+          { id: 'B1', wall: 'back', pos: 45, y: 48 }
+        ]
+      },
+      robot: { enabled: true, deliveryTarget: 'entrance', showLaser: true },
+      cvCams: { showFov: true, activeCam: null }
+    };
+
+    const extState = {
+      roofMode: 'shingles', // 'shingles' | 'xray' | 'rafters' | 'hidden'
+      wallMode: 'brick',    // 'brick' | 'cutaway' | 'frame' | 'hidden'
+      showTerrain: true,
+      showRafters: true,
+      dblDoor2AngleDeg: 0,
+      singleDoorAngleDeg: 0
+    };
+
+    const defaultShelves = [
+      { id: 'back-1', label: 'Back Rack #1 (100"×2\'×8\')', lenIn: 100, depIn: 24, hIn: 96, xIn: 68, zIn: 389, rotY: 0 },
+      { id: 'back-2', label: 'Back Rack #2 (100"×2\'×8\')', lenIn: 100, depIn: 24, hIn: 96, xIn: 176, zIn: 389, rotY: 0 },
+      { id: 'right-1', label: 'Right Rack (150"×3\'×8\')', lenIn: 150, depIn: 36, hIn: 96, xIn: 20, zIn: 222, rotY: Math.PI / 2 }
+    ];
+    let shelves = JSON.parse(JSON.stringify(defaultShelves));
+
+    // Exact 1:1 coordinate helper from Laundry Local Inches -> World Feet
+    function getRiseH() { return (gState.ceilingHeightIn + gState.joistFloorIn) * INCH; }
+    function laundryToWorld(lx, ly, lz) {
+      return new THREE.Vector3((196 + lz) * INCH, getRiseH() + ly * INCH, (404 - lx) * INCH);
+    }
+    function lUsableL() { return lState.length - lState.backFurringThk - lState.plywoodThk; }
+    function lNetTallH() { return lState.tallH - lState.floorThk - lState.drywallThk; }
+    function lNetShortH() { return lState.shortH - lState.floorThk - lState.drywallThk; }
+    function lRackSpan() { return lState.rack.bays * lState.rack.bayWidth; }
+    function lCeilYAtX(x) {
+      const t = Math.max(0, Math.min(1, x / lState.width));
+      return lNetShortH() + t * (lNetTallH() - lNetShortH());
+    }
+    function lTieBeamZs() {
+      if (!lState.beams.enabled) return [];
+      const z1 = lState.wdWall.pos + lState.wdWall.thk * 0.5;
+      const step = Math.max(24, (lUsableL() - 12 - z1) / 2);
+      return [z1, z1 + step, z1 + step * 2];
+    }
+
+    // =========================================================================
+    // 2. THREE.JS GLOBALS, GROUPS & MATERIALS
+    // =========================================================================
+    let scene, camera, renderer, controls, mats, hemiLight, dirLight;
+    let garageRoot, buildingGroup, steelBeamGroup, stairGroup, cncGroup, rackGroup, dimGroup, walkerGroup, connectorGroup;
+    let laundryRoot, lRoomGroup, lWdGroup, lDesksGroup, lRackGroup, lBinsGroup, lElecGroup, lRobotGroup, lCvCamGroup;
+    let exteriorGroup, roofShingleGroup, roofRafterGroup, terrainGroup;
+
+    let floatingLabels = [];
+    let shelfHitMeshes = [], shelfGroupMap = {}, overheadColliders = [], mainRightCeilMesh = null;
+    let binCatalog = [], lBinHitBoxes = [], binVisualMap = new Map(), binHighlightMesh = null;
+    let selectedShelfId = null, draggingShelfId = null, selectedBinId = null;
+    let wallCamLeds = [], shelfMeshesForBlink = [];
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const intersectPt = new THREE.Vector3(), dragOffset = new THREE.Vector3();
+    let pointerDownPos = { x: 0, y: 0 };
+    const pressedKeys = {};
+    let lastFrameTime = performance.now();
+
+    const cvCanvas = document.getElementById('cvOverlayCanvas');
+    const cvCtx = cvCanvas.getContext('2d');
+
+    // Procedural Textures
+    function makeGreyEpoxyTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#262c34'; ctx.fillRect(0, 0, 256, 256);
+      const cols = ['#475569', '#64748b', '#1e293b', '#0f172a', '#94a3b8'];
+      for (let i = 0; i < 2400; i++) {
+        ctx.fillStyle = cols[i % cols.length]; ctx.globalAlpha = 0.22 + Math.random() * 0.2;
+        const s = 1 + Math.random() * 2.2; ctx.fillRect(Math.random() * 256, Math.random() * 256, s, s);
+      }
+      ctx.globalAlpha = 1;
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 11); return t;
+    }
+    function makeGunstockOakTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#8b4a24'; ctx.fillRect(0, 0, 512, 512);
+      const pw = 512 / 8, tones = ['#7e3f1d', '#934e26', '#864521', '#9c552b', '#7a3c1a', '#8f4c24'];
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = tones[i % tones.length]; ctx.fillRect(i * pw, 0, pw - 1, 512);
+        ctx.strokeStyle = 'rgba(42,18,6,0.22)';
+        for (let g = 0; g < 16; g++) {
+          const gx = i * pw + Math.random() * (pw - 2);
+          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.bezierCurveTo(gx + (Math.random() - 0.5) * 8, 170, gx + (Math.random() - 0.5) * 8, 340, gx, 512); ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(30,14,5,0.35)'; ctx.fillRect(i * pw + pw - 1, 0, 1, 512);
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 6); return t;
+    }
+    function makeBrickTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#9ca3af'; ctx.fillRect(0, 0, 256, 256);
+      const bh = 32, bw = 64;
+      for (let r = 0; r < 8; r++) {
+        const off = (r % 2) * 32;
+        for (let col = -1; col <= 4; col++) {
+          const sh = 120 + ((r * 13 + col * 29) % 30);
+          ctx.fillStyle = `rgb(${sh},${Math.floor(sh * 0.48)},${Math.floor(sh * 0.36)})`;
+          ctx.fillRect(col * bw + off + 2, r * bh + 2, bw - 4, bh - 4);
+        }
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 4); return t;
+    }
+    function makeShowerTileTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+      for (let r = 0; r < 8; r++) {
+        const off = (r % 2) * 32;
+        for (let col = -1; col <= 4; col++) ctx.strokeRect(col * 64 + off, r * 32, 64, 32);
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3); return t;
+    }
+    function makeExtBrickTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#b8afa4'; ctx.fillRect(0, 0, 256, 256);
+      const bh = 24, bw = 64;
+      for (let r = 0; r < 11; r++) {
+        const off = (r % 2) * 32;
+        for (let col = -1; col <= 4; col++) {
+          const v = ((r * 17 + col * 31) % 28);
+          ctx.fillStyle = `rgb(${150 + v},${76 + Math.floor(v * 0.5)},${56 + Math.floor(v * 0.4)})`;
+          ctx.fillRect(col * bw + off + 2, r * bh + 2, bw - 3, bh - 3);
+        }
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 2.5); return t;
+    }
+    function makeCreamSidingTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#f3e9d2'; ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#d6c8a8';
+      for (let x = 0; x < 256; x += 16) ctx.fillRect(x, 0, 2, 256);
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 2); return t;
+    }
+    function makeShingleTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#4e3b31'; ctx.fillRect(0, 0, 256, 256);
+      for (let r = 0; r < 16; r++) {
+        const off = (r % 2) * 16;
+        for (let col = -1; col <= 8; col++) {
+          const v = ((r * 13 + col * 23) % 22);
+          ctx.fillStyle = `rgb(${84 + v},${62 + Math.floor(v * 0.7)},${50 + Math.floor(v * 0.6)})`;
+          ctx.fillRect(col * 32 + off + 1, r * 16 + 1, 30, 14);
+        }
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 4); return t;
+    }
+
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1120);
+      scene.fog = new THREE.Fog(0x0b1120, 70, 180);
+
+      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.12, 320);
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.maxDistance = 120;
+      controls.minDistance = 1.5;
+
+      controls.addEventListener('start', () => {
+        if (tourState.active) exitTour();
+      });
+
+      hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.05);
+      scene.add(hemiLight);
+      dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+      dirLight.position.set(22, 36, -16);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(2048, 2048);
+      scene.add(dirLight);
+
+      const shopL1 = new THREE.PointLight(0xf8fafc, 0.85, 36); shopL1.position.set(10, 8.6, 10); scene.add(shopL1);
+      const shopL2 = new THREE.PointLight(0xf8fafc, 0.80, 36); shopL2.position.set(16, 8.6, 24); scene.add(shopL2);
+      const stairL = new THREE.PointLight(0xe0f2fe, 0.90, 24); stairL.position.set(22, 12.0, 16); scene.add(stairL);
+
+      const epoxyTex = makeGreyEpoxyTexture();
+      const oakTex = makeGunstockOakTexture();
+      const brickTex = makeBrickTexture();
+      const tileTex = makeShowerTileTexture();
+      const extBrickTex = makeExtBrickTexture();
+      const creamSidingTex = makeCreamSidingTexture();
+      const shingleTex = makeShingleTexture();
+
+      mats = {
+        concreteFloor: new THREE.MeshPhysicalMaterial({ map: epoxyTex, color: 0x454d58, roughness: 0.14, metalness: 0.22, clearcoat: 0.92, clearcoatRoughness: 0.08 }),
+        exteriorApron: new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.88 }),
+        cmuSolid: new THREE.MeshStandardMaterial({ color: 0x3a404a, roughness: 0.78 }),
+        cmuCutaway: new THREE.MeshStandardMaterial({ color: 0x3a404a, roughness: 0.78, transparent: true, opacity: gState.wallOpacity, depthWrite: false }),
+        drywallPainted: new THREE.MeshStandardMaterial({ color: 0x3d434e, roughness: 0.76, transparent: true, opacity: gState.wallOpacity, side: THREE.DoubleSide, depthWrite: false }),
+        partitionWall: new THREE.MeshStandardMaterial({ color: 0x383e48, roughness: 0.76, transparent: true, opacity: Math.min(0.95, gState.wallOpacity + 0.08), side: THREE.DoubleSide, depthWrite: false }),
+        ceilingDrywall: new THREE.MeshStandardMaterial({ color: 0x323842, roughness: 0.82, transparent: true, opacity: 0.62, side: THREE.DoubleSide }),
+        upstairsFloor: new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.46, metalness: 0.18 }),
+        connectorFloor: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.15, transparent: true, opacity: 0.82 }),
+        woodStringer: new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.42, metalness: 0.22 }),
+        woodStud: new THREE.MeshStandardMaterial({ color: 0xd9b37c, roughness: 0.72 }),
+        woodJoist: new THREE.MeshStandardMaterial({ color: 0xcba068, roughness: 0.70 }),
+        galvSteel: new THREE.MeshStandardMaterial({ color: 0x171b21, roughness: 0.36, metalness: 0.62 }),
+        diamondNosing: new THREE.MeshStandardMaterial({ color: 0x242a33, roughness: 0.30, metalness: 0.72 }),
+        darkSteel: new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.40, metalness: 0.75 }),
+        blackBeam: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.82 }),
+        rollDoor: new THREE.MeshStandardMaterial({ color: 0xdce4ee, roughness: 0.22, metalness: 0.86 }),
+        metalDoor: new THREE.MeshStandardMaterial({ color: 0x4b535e, roughness: 0.42, metalness: 0.62 }),
+        metalDoorFrame: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.50, metalness: 0.70 }),
+        glassLite: new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.15, transparent: true, opacity: 0.48 }),
+        boltNormal: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.90 }),
+        boltHighlight: new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.75 }),
+        riserBar: new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.40, metalness: 0.68 }),
+        cncBlue: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38, metalness: 0.55 }),
+        cncWater: new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.20, transparent: true, opacity: 0.75 }),
+        plasmaGlow: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+        rackUpright: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45, metalness: 0.55 }),
+        rackUprightSelected: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.45 }),
+        rackBeam: new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.45, metalness: 0.45 }),
+        wireDeck: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.50, metalness: 0.70 }),
+        walkerShirt: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 }),
+        walkerPants: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 }),
+        walkerSkin: new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.60 }),
+        walkerSkinHit: new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.65 }),
+        walkerBoot: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 }),
+        walkerHair: new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.85 }),
+        walkerOutline: new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.BackSide }),
+        showerTile: new THREE.MeshStandardMaterial({ map: tileTex, color: 0xe0f2fe, roughness: 0.35, transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
+        showerBenchTop: new THREE.MeshStandardMaterial({ map: tileTex, color: 0xbae6fd, roughness: 0.25 }),
+        showerGlass: new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.08, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }),
+        chrome: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.14, metalness: 0.92 }),
+        upsideDownTrim: new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
+        // Laundry Floor 2 Materials
+        lOakFloor: new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.55, metalness: 0.08 }),
+        lWallGray: new THREE.MeshStandardMaterial({ color: 0x7c8591, roughness: 0.85 }),
+        lWallXray: new THREE.MeshStandardMaterial({ color: 0x7c8591, transparent: true, opacity: 0.20, depthWrite: false, side: THREE.DoubleSide }),
+        lBrick: new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.9 }),
+        lDrywall: new THREE.MeshStandardMaterial({ color: 0x7c8490, roughness: 0.9, side: THREE.DoubleSide }),
+        lDrywallTrans: new THREE.MeshStandardMaterial({ color: 0x7c8490, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }),
+        lWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.62 }),
+        lWdMetal: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.25 }),
+        lWdGlass: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.7 }),
+        lDeskTop: new THREE.MeshStandardMaterial({ color: 0x9a6338, roughness: 0.55 }),
+        lChrome: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.78 }),
+        lChromeBlink: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.85 }),
+        lCoupler: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.8 }),
+        lGrooveBoard: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72 }),
+        lBinBody: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 }),
+        lBinLid: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 }),
+        lBinLatch: new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 }),
+        lBrass: new THREE.MeshStandardMaterial({ color: 0xd4a94e, roughness: 0.26, metalness: 0.86 }),
+        lRobotDark: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 }),
+        lRobotAlu: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.32, metalness: 0.78 }),
+        lInnerTube: new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, metalness: 0.75 }),
+        lFork: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.38, metalness: 0.55 }),
+        lFin: new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.35, metalness: 0.5 }),
+        lPvcBlue: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 }),
+        lRomexY: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 }),
+        lRomexW: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }),
+        // Exterior House Shell Materials
+        extBrick: new THREE.MeshStandardMaterial({ map: extBrickTex, roughness: 0.88 }),
+        extBrickCut: new THREE.MeshStandardMaterial({ map: extBrickTex, roughness: 0.88, transparent: true, opacity: 0.35, depthWrite: false }),
+        extSiding: new THREE.MeshStandardMaterial({ map: creamSidingTex, roughness: 0.78 }),
+        extSidingCut: new THREE.MeshStandardMaterial({ map: creamSidingTex, roughness: 0.78, transparent: true, opacity: 0.35, depthWrite: false }),
+        extShingle: new THREE.MeshStandardMaterial({ map: shingleTex, roughness: 0.90, side: THREE.DoubleSide }),
+        extShingleXray: new THREE.MeshStandardMaterial({ map: shingleTex, roughness: 0.90, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
+        extFoundation: new THREE.MeshStandardMaterial({ color: 0x8f756b, roughness: 0.90 }),
+        extTrimWhite: new THREE.MeshStandardMaterial({ color: 0xf4efe2, roughness: 0.60 }),
+        extWindowGlass: new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.45 }),
+        extSubfloor: new THREE.MeshStandardMaterial({ color: 0x8a6d4b, roughness: 0.85 }),
+        extConcrete: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.88 }),
+        extGrass: new THREE.MeshStandardMaterial({ color: 0x3f5e36, roughness: 0.95, side: THREE.DoubleSide })
+      };
+
+      // Floor 1 Root
+      garageRoot = new THREE.Group();
+      buildingGroup = new THREE.Group(); steelBeamGroup = new THREE.Group(); stairGroup = new THREE.Group();
+      cncGroup = new THREE.Group(); rackGroup = new THREE.Group(); dimGroup = new THREE.Group();
+      walkerGroup = new THREE.Group(); connectorGroup = new THREE.Group();
+      garageRoot.add(buildingGroup, steelBeamGroup, stairGroup, cncGroup, rackGroup, dimGroup, walkerGroup);
+      scene.add(garageRoot, connectorGroup);
+
+      // Floor 2 Root — Exact 1:1 Scale & Shared-Wall Mounting
+      laundryRoot = new THREE.Group();
+      laundryRoot.scale.set(INCH, INCH, INCH);
+      laundryRoot.position.set(196 * INCH, getRiseH(), 404 * INCH);
+      laundryRoot.rotation.y = Math.PI / 2;
+      lRoomGroup = new THREE.Group(); lWdGroup = new THREE.Group(); lDesksGroup = new THREE.Group();
+      lRackGroup = new THREE.Group(); lBinsGroup = new THREE.Group(); lElecGroup = new THREE.Group();
+      lRobotGroup = new THREE.Group(); lCvCamGroup = new THREE.Group();
+      laundryRoot.add(lRoomGroup, lWdGroup, lDesksGroup, lRackGroup, lBinsGroup, lElecGroup, lRobotGroup, lCvCamGroup);
+      scene.add(laundryRoot);
+
+      // Full House Exterior Shell, Roof & Terrain Groups
+      exteriorGroup = new THREE.Group();
+      roofShingleGroup = new THREE.Group();
+      roofRafterGroup = new THREE.Group();
+      terrainGroup = new THREE.Group();
+      scene.add(exteriorGroup, roofShingleGroup, roofRafterGroup, terrainGroup);
+
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('resize', onWindowResize);
+      onWindowResize();
+    }
+
+    function clearGroup(g) { if (!g) return; while (g.children.length > 0) g.remove(g.children[0]); }
+    function clearFloatingLabels() {
+      const layer = document.getElementById('labels-layer'); if (layer) layer.innerHTML = '';
+      floatingLabels = []; walkerState.headLabel = null;
+    }
+    function registerFloatingLabel(text, pos, tone = 'sky') {
+      const layer = document.getElementById('labels-layer');
+      const el = document.createElement('div');
+      el.className = `dim-label dim-${tone}`; el.textContent = text;
+      if (layer) layer.appendChild(el);
+      const item = { el, pos: pos.clone() };
+      floatingLabels.push(item); return item;
+    }
+
+    // =========================================================================
+    // 3. FLOOR 1 (GARAGE, STAIRS, CNC, MOVABLE RACKS & CONNECTOR SLAB)
+    // =========================================================================
+    function createBarGratingTread(w, d, stringerT) {
+      const grp = new THREE.Group();
+      const barH = 1.25 * INCH, endPlateH = 2.5 * INCH, endPlateT = 0.25 * INCH;
+      [-w / 2 + endPlateT / 2, w / 2 - endPlateT / 2].forEach(ex => {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(endPlateT, endPlateH, d), mats.galvSteel);
+        plate.position.set(ex, -endPlateH / 2, 0); grp.add(plate);
+      });
+      const nosingD = 1.15 * INCH;
+      const nosing = new THREE.Mesh(new THREE.BoxGeometry(w, barH, nosingD), mats.diamondNosing);
+      nosing.position.set(0, -barH / 2, -d / 2 + nosingD / 2); grp.add(nosing);
+      for (let i = 0; i < 8; i++) {
+        const bz = -d / 2 + nosingD + ((i + 1) / 8.5) * (d - nosingD - 0.04);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(w - endPlateT * 2, barH, 0.22 * INCH), mats.galvSteel);
+        bar.position.set(0, -barH / 2, bz); grp.add(bar);
+      }
+      const boltMat = gState.highlightBolts ? mats.boltHighlight : mats.boltNormal;
+      const boltLen = stringerT + endPlateT + 0.08, boltY = -1.45 * INCH;
+      [-1, 1].forEach(side => {
+        [-d * 0.26, d * 0.26].forEach(bz => {
+          const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, boltLen, 8), boltMat);
+          shank.rotation.z = Math.PI / 2; shank.position.set(side * (w / 2 + stringerT / 2 - 0.01), boltY, bz); grp.add(shank);
+          const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 6), boltMat);
+          nut.rotation.z = Math.PI / 2; nut.position.set(side * (w / 2 - endPlateT - 0.025), boltY, bz); grp.add(nut);
+        });
+      });
+      return grp;
+    }
+
+    function createDoubleDoor(w, h, angleDeg) {
+      const grp = new THREE.Group(), frameT = 0.22, leafW = w / 2 - 0.04, rad = THREE.MathUtils.degToRad(angleDeg);
+      [-w / 2, w / 2].forEach(fz => {
+        const j = new THREE.Mesh(new THREE.BoxGeometry(0.74, h, frameT), mats.metalDoorFrame);
+        j.position.set(0, h / 2, fz); grp.add(j);
+      });
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.74, frameT, w + frameT), mats.metalDoorFrame);
+      head.position.set(0, h + frameT / 2, 0); grp.add(head);
+      [-1, 1].forEach(side => {
+        const piv = new THREE.Group(); piv.position.set(0.28, 0, side * (w / 2 - 0.04)); piv.rotation.y = -side * rad;
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.16, h - 0.08, leafW), mats.metalDoor);
+        leaf.position.set(0, (h - 0.08) / 2, -side * leafW / 2); piv.add(leaf);
+        const lite = new THREE.Mesh(new THREE.BoxGeometry(0.19, 1.85, 0.72), mats.glassLite);
+        lite.position.set(0, h * 0.68, -side * leafW * 0.56); piv.add(lite);
+        grp.add(piv);
+      });
+      return grp;
+    }
+
+    function createRightExtDoor(w, h, angleDeg) {
+      const grp = new THREE.Group(), frameT = 0.20;
+      const stoop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, w + 1.4), mats.exteriorApron);
+      stoop.position.set(-2.2, -0.08, 0); grp.add(stoop);
+      [-w / 2, w / 2].forEach(fz => {
+        const j = new THREE.Mesh(new THREE.BoxGeometry(0.74, h, frameT), mats.metalDoorFrame);
+        j.position.set(0, h / 2, fz); grp.add(j);
+      });
+      const piv = new THREE.Group(); piv.position.set(-0.28, 0, -w / 2 + 0.05); piv.rotation.y = -THREE.MathUtils.degToRad(angleDeg);
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.15, h - 0.08, w - 0.10), mats.metalDoor);
+      leaf.position.set(0, (h - 0.08) / 2, (w - 0.10) / 2); piv.add(leaf);
+      grp.add(piv); return grp;
+    }
+
+    function createCncTable() {
+      const grp = new THREE.Group(), sz = 5.0, bedY = 2.85;
+      [-sz / 2 + 0.2, sz / 2 - 0.2].forEach(lx => [-sz / 2 + 0.2, sz / 2 - 0.2].forEach(lz => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, bedY, 0.22), mats.cncBlue);
+        leg.position.set(lx, bedY / 2, lz); grp.add(leg);
+      }));
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(sz, 0.36, sz), mats.cncBlue); frame.position.y = bedY; grp.add(frame);
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(sz - 0.35, sz - 0.35), mats.cncWater);
+      water.rotation.x = -Math.PI / 2; water.position.y = bedY + 0.19; grp.add(water);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(sz + 0.28, 0.28, 0.28), mats.cncBlue); bridge.position.set(0, bedY + 0.98, -0.35); grp.add(bridge);
+      const torch = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.04, 0.65, 10), mats.darkSteel); torch.position.set(0.45, bedY + 0.65, -0.17); grp.add(torch);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), mats.plasmaGlow); tip.position.set(0.45, bedY + 0.30, -0.17); grp.add(tip);
+      return grp;
+    }
+
+    function createGarageShelfMesh(s) {
+      const grp = new THREE.Group(), len = s.lenIn * INCH, dep = s.depIn * INCH, h = s.hIn * INCH, postT = 0.16;
+      grp.position.set(s.xIn * INCH, 0, s.zIn * INCH); grp.rotation.y = s.rotY;
+      const uMat = (s.id === selectedShelfId) ? mats.rackUprightSelected : mats.rackUpright;
+      const cols = s.lenIn >= 120 ? [-len / 2 + postT / 2, 0, len / 2 - postT / 2] : [-len / 2 + postT / 2, len / 2 - postT / 2];
+      cols.forEach(ux => [-dep / 2 + postT / 2, dep / 2 - postT / 2].forEach(uz => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(postT, h, postT), uMat);
+        post.position.set(ux, h / 2, uz); grp.add(post);
+      }));
+      [0.65, h * 0.34, h * 0.63, h * 0.92].forEach(ly => {
+        [-dep / 2 + 0.08, dep / 2 - 0.08].forEach(bz => {
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.24, 0.12), mats.rackBeam);
+          beam.position.set(0, ly, bz); grp.add(beam);
+        });
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(len - 0.16, 0.04, dep - 0.16), mats.wireDeck);
+        deck.position.set(0, ly + 0.12, 0); grp.add(deck);
+      });
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(len, h, dep), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      hit.position.y = h / 2; hit.userData.shelfId = s.id; grp.add(hit);
+      shelfHitMeshes.push(hit); shelfGroupMap[s.id] = grp;
+      return grp;
+    }
+
+    function applyProfileMaterialOpacity(isProfile) {
+      mats.cmuCutaway.opacity = isProfile ? 0.06 : gState.wallOpacity;
+      mats.drywallPainted.opacity = isProfile ? 0.08 : gState.wallOpacity;
+      mats.partitionWall.opacity = isProfile ? 0.06 : Math.min(0.95, gState.wallOpacity + 0.08);
+      mats.ceilingDrywall.opacity = isProfile ? 0.16 : 0.62;
+      mats.cmuSolid.transparent = isProfile; mats.cmuSolid.opacity = isProfile ? 0.16 : 1.0; mats.cmuSolid.depthWrite = !isProfile;
+      [[mats.woodStud, 0.12], [mats.woodJoist, 0.24], [mats.woodStringer, 0.22], [mats.galvSteel, 0.32], [mats.upstairsFloor, 0.22]].forEach(([m, op]) => {
+        m.transparent = isProfile; m.opacity = isProfile ? op : 1.0; m.depthWrite = !isProfile; m.needsUpdate = true;
+      });
+      mats.cmuSolid.needsUpdate = true;
+    }
+
+    function rebuildGarage() {
+      clearGroup(buildingGroup); clearGroup(steelBeamGroup); clearGroup(stairGroup);
+      clearGroup(cncGroup); clearGroup(rackGroup); clearGroup(dimGroup); clearGroup(connectorGroup);
+      clearFloatingLabels();
+      shelfHitMeshes = []; shelfGroupMap = {}; overheadColliders = []; mainRightCeilMesh = null;
+
+      function addOverheadCollider(name, x1, y1, z1, x2, y2, z2) {
+        overheadColliders.push({ name, box: new THREE.Box3(new THREE.Vector3(x1, y1, z1), new THREE.Vector3(x2, y2, z2)) });
+      }
+      applyProfileMaterialOpacity(walkerState.profileMode);
+
+      const W = gState.roomWidthIn * INCH, L = gState.roomLengthIn * INCH;
+      const ceilH = gState.ceilingHeightIn * INCH, joistH = gState.joistFloorIn * INCH, riseH = ceilH + joistH;
+      const wallT = 0.65;
+
+      // Keep Floor 2 Laundry Room locked to exact Second Floor Elevation
+      laundryRoot.position.set(196 * INCH, riseH, 404 * INCH);
+      const elevEl = document.getElementById('stat-elev');
+      if (elevEl) elevEl.textContent = `${(gState.ceilingHeightIn + gState.joistFloorIn).toFixed(1)}" (${Math.floor(riseH)}' ${Math.round((riseH % 1) * 12)}")`;
+
+      const treadW = gState.treadWidthIn * INCH, stringerT = gState.stringerThickIn * INCH;
+      const chaseInnerW = treadW + stringerT * 2, chaseOuterLeftX = W - chaseInnerW, chaseCenterX = W - chaseInnerW / 2;
+      const zStepBottom = gState.frontToStepsIn * INCH, zLandingEnd = gState.doorWallZIn * INCH;
+      const landingD = gState.landingDepthIn * INCH, zStepTop = zLandingEnd - landingD;
+      const stairRun = Math.max(4.0, zStepTop - zStepBottom);
+      const upW = gState.upstairsWidthIn * INCH, upD = gState.upstairsDepthIn * INCH, upH = gState.upstairsHeightIn * INCH;
+      const zUpCoveFront = zLandingEnd - upD, coveLeftX = W - upW;
+      const zStepCoveFront = Math.max(zStepBottom, zLandingEnd - gState.stepCoveOpeningIn * INCH);
+      const benchD = gState.enableShowerSeat ? gState.showerBenchDepthIn * INCH : 0;
+      const benchTopY = riseH + gState.showerBenchHeightIn * INCH, benchUnderY = benchTopY - gState.showerBenchThickIn * INCH;
+      const zBenchFront = gState.enableShowerSeat ? Math.max(zStepBottom - 0.5, zStepCoveFront - benchD) : zStepCoveFront;
+
+      // Floor & Apron
+      const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, L), mats.concreteFloor);
+      floorMesh.rotation.x = -Math.PI / 2; floorMesh.position.set(W / 2, 0, L / 2); floorMesh.receiveShadow = true;
+      buildingGroup.add(floorMesh);
+      const apron = new THREE.Mesh(new THREE.PlaneGeometry(W + 10, 12), mats.exteriorApron);
+      apron.rotation.x = -Math.PI / 2; apron.position.set(W / 2, -0.02, -6); buildingGroup.add(apron);
+
+      // Rear Wall (Z = 404")
+      const rearWall = new THREE.Mesh(new THREE.BoxGeometry(W + wallT * 2, ceilH, wallT), mats.cmuSolid);
+      rearWall.position.set(W / 2, ceilH / 2, L + wallT / 2); buildingGroup.add(rearWall);
+
+      // Front Garage Wall (Z = 0) + 2 Silver Roll-Up Doors
+      const gDoorW = 9.0, gDoorH = 8.0, pierW = 2.6, sidePierW = (W - gDoorW * 2 - pierW) / 2;
+      [[sidePierW, sidePierW / 2], [pierW, W / 2], [sidePierW, W - sidePierW / 2]].forEach(([pw, px]) => {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(pw, ceilH, wallT), mats.cmuCutaway);
+        p.position.set(px, ceilH / 2, -wallT / 2); buildingGroup.add(p);
+      });
+      const fHead = new THREE.Mesh(new THREE.BoxGeometry(W, Math.max(0.5, ceilH - gDoorH), wallT), mats.cmuCutaway);
+      fHead.position.set(W / 2, gDoorH + Math.max(0.5, ceilH - gDoorH) / 2, -wallT / 2); buildingGroup.add(fHead);
+
+      const curtainH = Math.max(0.42, gDoorH * (1 - gState.rollUpOpenPct / 100));
+      [sidePierW + gDoorW / 2, W - sidePierW - gDoorW / 2].forEach(gx => {
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, gDoorW + 0.4, 14), mats.rollDoor);
+        drum.rotation.z = Math.PI / 2; drum.position.set(gx, gDoorH + 0.55, 0.45); buildingGroup.add(drum);
+        const cur = new THREE.Mesh(new THREE.BoxGeometry(gDoorW, curtainH, 0.14), mats.rollDoor);
+        cur.position.set(gx, gDoorH - curtainH / 2, 0.05); buildingGroup.add(cur);
+      });
+
+      // Left Wall (X = 290") + 76" Double Door
+      const dblDoorW = gState.doubleDoorWIn * INCH, dblDoorH = 80 * INCH, rearBrickLen = gState.brickToBackIn * INCH;
+      const dblDoorEndZ = L - rearBrickLen, dblDoorStartZ = dblDoorEndZ - dblDoorW;
+      const lFront = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH, dblDoorStartZ), mats.cmuSolid);
+      lFront.position.set(W + wallT / 2, ceilH / 2, dblDoorStartZ / 2); buildingGroup.add(lFront);
+      const lRear = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH, rearBrickLen), mats.cmuSolid);
+      lRear.position.set(W + wallT / 2, ceilH / 2, dblDoorEndZ + rearBrickLen / 2); buildingGroup.add(lRear);
+      const lHead = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH - dblDoorH, dblDoorW), mats.cmuSolid);
+      lHead.position.set(W + wallT / 2, dblDoorH + (ceilH - dblDoorH) / 2, dblDoorStartZ + dblDoorW / 2); buildingGroup.add(lHead);
+      const dblDoor = createDoubleDoor(dblDoorW, dblDoorH, gState.doubleDoorAngleDeg);
+      dblDoor.position.set(W + wallT / 2, 0, dblDoorStartZ + dblDoorW / 2); buildingGroup.add(dblDoor);
+
+      // Right Wall (X = 0) + 36" Exterior Metal Door
+      const rDoorW = 36 * INCH, rDoorH = 80 * INCH, rStart = gState.extDoorFromFrontIn * INCH, rEnd = rStart + rDoorW;
+      if (rStart > 0.05) {
+        const rf = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH, rStart), mats.cmuCutaway);
+        rf.position.set(-wallT / 2, ceilH / 2, rStart / 2); buildingGroup.add(rf);
+      }
+      const rb = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH, L - rEnd), mats.cmuCutaway);
+      rb.position.set(-wallT / 2, ceilH / 2, rEnd + (L - rEnd) / 2); buildingGroup.add(rb);
+      const rh = new THREE.Mesh(new THREE.BoxGeometry(wallT, ceilH - rDoorH, rDoorW), mats.cmuCutaway);
+      rh.position.set(-wallT / 2, rDoorH + (ceilH - rDoorH) / 2, rStart + rDoorW / 2); buildingGroup.add(rh);
+      const extD = createRightExtDoor(rDoorW, rDoorH, gState.extDoorAngleDeg);
+      extD.position.set(-wallT / 2, 0, rStart + rDoorW / 2); buildingGroup.add(extD);
+
+      // Ceiling Deck with Stairwell Cutout
+      if (gState.showCeiling) {
+        const mainCeil = new THREE.Mesh(new THREE.BoxGeometry(coveLeftX, joistH, L), mats.ceilingDrywall);
+        mainCeil.position.set(coveLeftX / 2, ceilH + joistH / 2, L / 2);
+        mainCeil.visible = !walkerState.profileMode; mainRightCeilMesh = mainCeil; buildingGroup.add(mainCeil);
+        if (zBenchFront > 0.1) {
+          const fStrip = new THREE.Mesh(new THREE.BoxGeometry(W - coveLeftX, joistH, zBenchFront), mats.ceilingDrywall);
+          fStrip.position.set(coveLeftX + (W - coveLeftX) / 2, ceilH + joistH / 2, zBenchFront / 2); buildingGroup.add(fStrip);
+          addOverheadCollider('Low 111" Basement Ceiling', coveLeftX, ceilH, 0, W, ceilH + joistH, zBenchFront);
+          const edge = new THREE.Mesh(new THREE.BoxGeometry(W - coveLeftX + 0.04, 0.05, 0.05), mats.upsideDownTrim);
+          edge.position.set(coveLeftX + (W - coveLeftX) / 2, ceilH, zBenchFront); buildingGroup.add(edge);
+        }
+        const bStrip = new THREE.Mesh(new THREE.BoxGeometry(W - coveLeftX, joistH, Math.max(0.1, L - zLandingEnd)), mats.ceilingDrywall);
+        bStrip.position.set(coveLeftX + (W - coveLeftX) / 2, ceilH + joistH / 2, zLandingEnd + Math.max(0.1, L - zLandingEnd) / 2);
+        buildingGroup.add(bStrip);
+      } else {
+        addOverheadCollider('Low 111" Basement Ceiling', coveLeftX, ceilH, 0, W, ceilH + joistH, zBenchFront);
+      }
+
+      // Centered Steel Columns & I-Beams
+      const poleX = W / 2, poleSz = gState.poleSizeIn * INCH;
+      [gState.pole1ZIn * INCH, (gState.pole1ZIn + gState.poleSpacingIn) * INCH].forEach(pz => {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(poleSz, ceilH, poleSz), mats.blackBeam);
+        col.position.set(poleX, ceilH / 2, pz); steelBeamGroup.add(col);
+      });
+      const mainBeam = new THREE.Mesh(new THREE.BoxGeometry(poleSz * 0.9, 0.75, L), mats.blackBeam);
+      mainBeam.position.set(poleX, ceilH - 0.375, L / 2); steelBeamGroup.add(mainBeam);
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(W, 0.65, 0.45), mats.blackBeam);
+      crossBeam.position.set(W / 2, ceilH - 0.325, L - gState.rearBeamFromBackIn * INCH); steelBeamGroup.add(crossBeam);
+      steelBeamGroup.visible = !walkerState.profileMode;
+
+      // Right-Side Partition Wall
+      const partLen = gState.partitionWallLenIn * INCH, partT = 4.5 * INCH, partX = chaseOuterLeftX - partT / 2;
+      const partDry = new THREE.Mesh(new THREE.BoxGeometry(partT, ceilH, partLen), mats.partitionWall);
+      partDry.position.set(partX, ceilH / 2, zStepBottom + partLen / 2); buildingGroup.add(partDry);
+      const nStuds = Math.max(3, Math.ceil(gState.partitionWallLenIn / 16) + 1);
+      for (let i = 0; i < nStuds; i++) {
+        const sz = zStepBottom + (i / (nStuds - 1)) * (partLen - 1.5 * INCH) + 0.75 * INCH;
+        const st = new THREE.Mesh(new THREE.BoxGeometry(3.5 * INCH, ceilH - 0.25, 1.5 * INCH), mats.woodStud);
+        st.position.set(partX, ceilH / 2, sz); buildingGroup.add(st);
+      }
+
+      // Upstairs Cove, 28" Out-Swinging Door & Optional Shower Mod
+      const upWallT = 0.35;
+      const upLeft = new THREE.Mesh(new THREE.BoxGeometry(wallT, upH + joistH, upD + 2), mats.cmuSolid);
+      upLeft.position.set(W + wallT / 2, ceilH + (upH + joistH) / 2, zUpCoveFront + upD / 2); buildingGroup.add(upLeft);
+      const upRight = new THREE.Mesh(new THREE.BoxGeometry(upWallT, upH, upD), mats.drywallPainted);
+      upRight.position.set(coveLeftX - upWallT / 2, riseH + upH / 2, zUpCoveFront + upD / 2); buildingGroup.add(upRight);
+      const upCeil = new THREE.Mesh(new THREE.BoxGeometry(upW, 0.25, upD), mats.ceilingDrywall);
+      upCeil.position.set(W - upW / 2, riseH + upH + 0.125, zUpCoveFront + upD / 2); buildingGroup.add(upCeil);
+      addOverheadCollider('Upstairs Cove Ceiling', coveLeftX, riseH + upH, zUpCoveFront, W, riseH + upH + 0.25, zLandingEnd);
+
+      if (landingD > 0.05) {
+        const land = new THREE.Mesh(new THREE.BoxGeometry(upW, joistH, landingD), mats.upstairsFloor);
+        land.position.set(W - upW / 2, riseH - joistH / 2, zStepTop + landingD / 2); buildingGroup.add(land);
+      }
+      const upDoorW = gState.upstairsDoorWIn * INCH, upDoorH = 80 * INCH, upDoorX = W - upW / 2;
+      const jambW = Math.max(0.2, (upW - upDoorW) / 2);
+      [W - jambW / 2, coveLeftX + jambW / 2].forEach(jx => {
+        const j = new THREE.Mesh(new THREE.BoxGeometry(jambW, upH, upWallT), mats.drywallPainted);
+        j.position.set(jx, riseH + upH / 2, zLandingEnd + upWallT / 2); buildingGroup.add(j);
+      });
+      const uHead = new THREE.Mesh(new THREE.BoxGeometry(upDoorW, upH - upDoorH, upWallT), mats.drywallPainted);
+      uHead.position.set(upDoorX, riseH + upDoorH + (upH - upDoorH) / 2, zLandingEnd + upWallT / 2); buildingGroup.add(uHead);
+
+      const uPiv = new THREE.Group();
+      const sDir = gState.upstairsDoorOutward ? 1 : -1;
+      uPiv.position.set(upDoorX + upDoorW / 2, riseH, gState.upstairsDoorOutward ? (zLandingEnd + upWallT) : zLandingEnd);
+      uPiv.rotation.y = sDir * THREE.MathUtils.degToRad(gState.upstairsDoorAngleDeg);
+      const uLeaf = new THREE.Mesh(new THREE.BoxGeometry(upDoorW - 0.06, upDoorH - 0.05, 0.14), mats.metalDoor);
+      uLeaf.position.set(-upDoorW / 2, upDoorH / 2, sDir * 0.07); uPiv.add(uLeaf); buildingGroup.add(uPiv);
+
+      // Front Cove Header & Optional Shower Mod
+      const divBotY = gState.enableShowerSeat ? benchTopY : riseH;
+      const divH = Math.max(0.5, (riseH + upH) - divBotY);
+      const coveHdr = new THREE.Mesh(new THREE.BoxGeometry(upW, divH, 0.25), gState.enableShowerSeat ? mats.showerTile : mats.drywallPainted);
+      coveHdr.position.set(W - upW / 2, divBotY + divH / 2, zStepCoveFront - 0.125); buildingGroup.add(coveHdr);
+      addOverheadCollider('Upstairs Front Header', coveLeftX, divBotY, zStepCoveFront - 0.25, W, riseH + upH, zStepCoveFront);
+
+      if (gState.enableShowerSeat && benchD > 0.1) {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(upW, gState.showerBenchThickIn * INCH, benchD), mats.showerBenchTop);
+        seat.position.set(W - upW / 2, benchTopY - (gState.showerBenchThickIn * INCH) / 2, zBenchFront + benchD / 2); buildingGroup.add(seat);
+        addOverheadCollider('Shower Bench Soffit', coveLeftX, benchUnderY, zBenchFront, W, benchTopY, zStepCoveFront);
+      }
+
+      // 2nd-Floor Connector Hallway Slab bridging Top of Stairs (X=247..290, Z=259..355) to Laundry Doorway (X=196, Z=314..365)
+      if (gState.showConnector) {
+        const slabH = 0.25;
+        const stairHall = new THREE.Mesh(new THREE.BoxGeometry(43 * INCH, slabH, 106 * INCH), mats.connectorFloor);
+        stairHall.position.set((247 + 21.5) * INCH, riseH - slabH / 2, (259 + 53) * INCH);
+        const bridgeSlab = new THREE.Mesh(new THREE.BoxGeometry(51 * INCH, slabH, 51 * INCH), mats.connectorFloor);
+        bridgeSlab.position.set((196 + 25.5) * INCH, riseH - slabH / 2, (314 + 25.5) * INCH);
+        connectorGroup.add(stairHall, bridgeSlab);
+      }
+
+      // Uncut 2x12 Black Stringers & 32.5" Bar-Grating Treads
+      const numR = gState.numRisers, numT = numR - 1;
+      const unitRiseFt = riseH / numR, unitRunFt = stairRun / numT;
+      const pitchRad = Math.atan2(riseH, stairRun), hypLenFt = Math.hypot(riseH, stairRun);
+      [W - stringerT / 2, chaseOuterLeftX + stringerT / 2].forEach(sx => {
+        const str = new THREE.Mesh(new THREE.BoxGeometry(stringerT, 11.25 * INCH, hypLenFt + 0.4), mats.woodStringer);
+        str.position.set(sx, riseH / 2 - 0.22, zStepBottom + stairRun / 2); str.rotation.x = -pitchRad; stairGroup.add(str);
+      });
+      const treadD = Math.max(unitRunFt + 1.0 * INCH, 9.75 * INCH);
+      for (let i = 1; i <= numT; i++) {
+        const ty = i * unitRiseFt, tz = zStepBottom + (i - 0.5) * unitRunFt;
+        const tr = createBarGratingTread(treadW, treadD, stringerT);
+        tr.position.set(chaseCenterX, ty, tz); stairGroup.add(tr);
+        if (gState.showRiserBars) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(treadW, 1.0 * INCH, 0.25 * INCH), mats.riserBar);
+          bar.position.set(chaseCenterX, ty - unitRiseFt * 0.5, tz - unitRunFt * 0.48); stairGroup.add(bar);
+        }
+      }
+
+      // CNC & Garage Racks
+      if (gState.showCnc) {
+        const cnc = createCncTable();
+        cnc.position.set(W - 2.85, 0, zStepBottom - gState.cncClearanceIn * INCH - 2.5); cncGroup.add(cnc);
+      }
+      if (gState.showShelves) shelves.forEach(s => rackGroup.add(createGarageShelfMesh(s)));
+
+      // 3D Floating Labels
+      if (gState.showDims && !walkerState.profileMode) {
+        registerFloatingLabel(`Floor 2: Robot Laundry (196"×90")`, laundryToWorld(45, 132, -98), 'amber');
+        registerFloatingLabel(`Laundry Door (X=196", Z=339")`, laundryToWorld(65, 86, 0), 'emerald');
+        registerFloatingLabel(`Upstairs Stair Door (Z=259")`, new THREE.Vector3(W - upW / 2, riseH + 2.2, zLandingEnd + 0.8), 'purple');
+        registerFloatingLabel(`5'×5' CNC (${gState.cncClearanceIn}" Gap)`, new THREE.Vector3(W - 2.8, 4.2, zStepBottom - gState.cncClearanceIn * INCH - 2.5), 'sky');
+      }
+
+      const runBadge = document.getElementById('val-run-badge');
+      if (runBadge) runBadge.textContent = `Run: ${(stairRun / INCH).toFixed(0)}"`;
+      computeCriticalHeadZ();
+      buildFullTourCurves();
+      rebuildExteriorHouse();
+    }
+
+    // =========================================================================
+    // 3B. FULL HOUSE EXTERIOR SHELL, FLOORS, ROOF RAFTERS, WINDOWS & TERRAIN
+    // =========================================================================
+    function createExtWindow(wFt, hFt, panels = 1) {
+      const g = new THREE.Group();
+      const fT = 0.22, fD = 0.72;
+      // Outer white frame
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(wFt + fT, fT, fD), mats.extTrimWhite).translateY(hFt / 2));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(wFt + fT, fT, fD), mats.extTrimWhite).translateY(-hFt / 2));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(fT, hFt, fD), mats.extTrimWhite).translateX(-wFt / 2));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(fT, hFt, fD), mats.extTrimWhite).translateX(wFt / 2));
+      // Glass pane
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(wFt - 0.1, hFt - 0.1, 0.12), mats.extWindowGlass));
+      // Mullions
+      if (panels > 1) {
+        for (let i = 1; i < panels; i++) {
+          const mx = -wFt / 2 + (i / panels) * wFt;
+          g.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, hFt, fD * 0.7), mats.extTrimWhite).translateX(mx));
+        }
+      }
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(wFt, 0.10, fD * 0.5), mats.extTrimWhite));
+      return g;
+    }
+
+    function createExtSingleDoor(angleDeg) {
+      const w = 36 * INCH, h = 80 * INCH, frameT = 0.22, leafT = 0.15;
+      const g = new THREE.Group();
+      [-w / 2, w / 2].forEach(jx => g.add(new THREE.Mesh(new THREE.BoxGeometry(frameT, h, 0.75), mats.metalDoorFrame).translateX(jx).translateY(h / 2)));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(w + frameT, frameT, 0.75), mats.metalDoorFrame).translateY(h + frameT / 2));
+      // Hinged on right jamb, swings OUTWARD in +Z
+      const piv = new THREE.Group();
+      piv.position.set(w / 2 - 0.05, 0, 0.30);
+      piv.rotation.y = THREE.MathUtils.degToRad(angleDeg);
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(w - 0.10, h - 0.08, leafT), mats.metalDoor);
+      leaf.position.set(-(w - 0.10) / 2, (h - 0.08) / 2, 0);
+      piv.add(leaf);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.10, 0.25), mats.chrome);
+      handle.position.set(-(w - 0.55), 3.15, 0.05);
+      piv.add(handle);
+      g.add(piv);
+      return g;
+    }
+
+    function rebuildExteriorHouse() {
+      clearGroup(exteriorGroup);
+      clearGroup(roofShingleGroup);
+      clearGroup(roofRafterGroup);
+      clearGroup(terrainGroup);
+
+      const riseH = getRiseH(); // 122" = 10.167 ft
+      const wallT = 0.65;
+      const eaveH = 96 * INCH; // 8 ft main-floor wall height -> Y = 218"
+      const wallMat = extState.wallMode === 'cutaway' ? mats.extBrickCut : mats.extBrick;
+      const sidMat = extState.wallMode === 'cutaway' ? mats.extSidingCut : mats.extSiding;
+      const shMat = extState.roofMode === 'xray' ? mats.extShingleXray : mats.extShingle;
+      const showWalls = (extState.wallMode === 'brick' || extState.wallMode === 'cutaway');
+      const showFrame = (extState.wallMode === 'frame');
+
+      // ---------------------------------------------------------------------
+      // 1. BASEMENT FRONT FOUNDATION (X: 290..540", Z: 0..404", Y: 0..111")
+      // ---------------------------------------------------------------------
+      const bH = gState.ceilingHeightIn * INCH;
+      const bX1 = 290 * INCH, bX2 = 540 * INCH, bLen = bX2 - bX1, bW = 404 * INCH;
+      if (showWalls || showFrame) {
+        const fMat = showFrame ? mats.woodStud : mats.extFoundation;
+        const fDrive = new THREE.Mesh(new THREE.BoxGeometry(bLen, bH, wallT), fMat);
+        fDrive.position.set(bX1 + bLen / 2, bH / 2, -wallT / 2);
+        const fFront = new THREE.Mesh(new THREE.BoxGeometry(wallT, bH, bW), fMat);
+        fFront.position.set(bX2 + wallT / 2, bH / 2, bW / 2);
+        const fBack = new THREE.Mesh(new THREE.BoxGeometry(bLen, bH, wallT), fMat);
+        fBack.position.set(bX1 + bLen / 2, bH / 2, bW + wallT / 2);
+        exteriorGroup.add(fDrive, fFront, fBack);
+      }
+      // Exterior HVAC Package Unit & Mini-Split Condenser on Z=0 Wall (X = 350"..460")
+      const hvacStand = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.2, 3.0), mats.darkSteel);
+      hvacStand.position.set(445 * INCH, 1.1, -1.8);
+      const hvacUnit = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 3.2), mats.metalDoorFrame);
+      hvacUnit.position.set(445 * INCH, 3.8, -1.8);
+      const miniSplit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.0, 1.2), mats.extTrimWhite);
+      miniSplit.position.set(378 * INCH, 3.2, -1.0);
+      exteriorGroup.add(hvacStand, hvacUnit, miniSplit);
+
+      // ---------------------------------------------------------------------
+      // 2. OPEN FRAMED MAIN/2ND FLOOR DECKS (Y = 111"..122", NO UNMEASURED INTERIOR WALLS)
+      // ---------------------------------------------------------------------
+      const deckH = gState.joistFloorIn * INCH;
+      // Front half of Main Wing (X: 290..540", Z: 0..404")
+      const mainFrontDeck = new THREE.Mesh(new THREE.BoxGeometry(bLen, deckH, bW), mats.extSubfloor);
+      mainFrontDeck.position.set(bX1 + bLen / 2, bH + deckH / 2, bW / 2);
+      exteriorGroup.add(mainFrontDeck);
+      // Ranch Wing Deck (X: 280..540", Z: 404..674")
+      const rX1 = 280 * INCH, rX2 = 540 * INCH, rD = rX2 - rX1;
+      const ranchDeck = new THREE.Mesh(new THREE.BoxGeometry(rD, deckH, (674 - 404) * INCH), mats.extSubfloor);
+      ranchDeck.position.set(rX1 + rD / 2, bH + deckH / 2, (404 + 674) * 0.5 * INCH);
+      exteriorGroup.add(ranchDeck);
+      // Carport Concrete Slab (X: 280..540", Z: 674..842")
+      const carportSlab = new THREE.Mesh(new THREE.BoxGeometry(rD, 0.5, (842 - 674) * INCH), mats.extConcrete);
+      carportSlab.position.set(rX1 + rD / 2, riseH - 0.25, (674 + 842) * 0.5 * INCH);
+      exteriorGroup.add(carportSlab);
+
+      // ---------------------------------------------------------------------
+      // 3. MAIN 2-STORY GAMBREL WING EXTERIOR BRICK WALLS, SIDING, WINDOWS & DOORS
+      // ---------------------------------------------------------------------
+      const mW = 540 * INCH, mZ = 404 * INCH;
+      if (showWalls) {
+        // Rear Gable Brick Wall (X = 0", Z = 0..404") with 76"x80" Double Door at Z = 195"
+        const dW = 76 * INCH, dH = 80 * INCH, dZ = 195 * INCH;
+        const rSeg1 = new THREE.Mesh(new THREE.BoxGeometry(wallT, eaveH, dZ - dW / 2), wallMat);
+        rSeg1.position.set(-wallT / 2, riseH + eaveH / 2, (dZ - dW / 2) / 2);
+        const rSeg2 = new THREE.Mesh(new THREE.BoxGeometry(wallT, eaveH, mZ - (dZ + dW / 2)), wallMat);
+        rSeg2.position.set(-wallT / 2, riseH + eaveH / 2, (dZ + dW / 2) + (mZ - (dZ + dW / 2)) / 2);
+        const rHead = new THREE.Mesh(new THREE.BoxGeometry(wallT, eaveH - dH, dW), wallMat);
+        rHead.position.set(-wallT / 2, riseH + dH + (eaveH - dH) / 2, dZ);
+        exteriorGroup.add(rSeg1, rSeg2, rHead);
+
+        // 76"x80" 2nd-Floor Industrial Double Door (same model as garage, swings OUT in -X)
+        const dbl2 = createDoubleDoor(dW, dH, extState.dblDoor2AngleDeg);
+        dbl2.rotation.y = Math.PI;
+        dbl2.position.set(-wallT / 2, riseH, dZ);
+        exteriorGroup.add(dbl2);
+
+        // Front Gable Brick Wall (X = 540", Z = 0..314") + Twin Window (Z=215") & Square Window (Z=65")
+        const fWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, eaveH, 314 * INCH), wallMat);
+        fWall.position.set(mW + wallT / 2, riseH + eaveH / 2, 157 * INCH);
+        exteriorGroup.add(fWall);
+        const fWin1 = createExtWindow(68 * INCH, 40 * INCH, 2);
+        fWin1.rotation.y = Math.PI / 2; fWin1.position.set(mW + wallT / 2, riseH + 54 * INCH, 215 * INCH);
+        const fWin2 = createExtWindow(34 * INCH, 36 * INCH, 1);
+        fWin2.rotation.y = Math.PI / 2; fWin2.position.set(mW + wallT / 2, riseH + 56 * INCH, 65 * INCH);
+        exteriorGroup.add(fWin1, fWin2);
+
+        // Driveway Side Brick Wall (Z = 0", X = 0..540") + 4 Upper-Floor Windows
+        const dWall = new THREE.Mesh(new THREE.BoxGeometry(mW, eaveH, wallT), wallMat);
+        dWall.position.set(mW / 2, riseH + eaveH / 2, -wallT / 2);
+        exteriorGroup.add(dWall);
+        [[460, 42, 46], [350, 34, 42], [215, 34, 42], [110, 34, 42]].forEach(([wx, ww, wh]) => {
+          const w = createExtWindow(ww * INCH, wh * INCH, 1);
+          w.position.set(wx * INCH, riseH + 52 * INCH, -wallT / 2);
+          exteriorGroup.add(w);
+        });
+
+        // Courtyard Side Brick Wall (Z = 404", X = 0..280") + Small Boarded Window (X=115") + 36" Single Door (X=235")
+        const cWall = new THREE.Mesh(new THREE.BoxGeometry(280 * INCH, 93 * INCH, wallT), wallMat);
+        cWall.position.set(140 * INCH, riseH + 46.5 * INCH, mZ + wallT / 2);
+        exteriorGroup.add(cWall);
+        const cWin = createExtWindow(36 * INCH, 30 * INCH, 1);
+        cWin.position.set(115 * INCH, riseH + 58 * INCH, mZ + wallT / 2);
+        const cDoor = createExtSingleDoor(extState.singleDoorAngleDeg);
+        cDoor.position.set(235 * INCH, riseH, mZ + wallT / 2);
+        exteriorGroup.add(cWin, cDoor);
+
+        // Cream Vertical T1-11 Siding Gable Triangles (X = 0" Rear & X = 540" Front)
+        const gableShape = new THREE.Shape();
+        gableShape.moveTo(0, 0);
+        gableShape.lineTo(26 * INCH, 64 * INCH);
+        gableShape.lineTo(157 * INCH, 107 * INCH);
+        gableShape.lineTo(314 * INCH, 44 * INCH);
+        gableShape.lineTo(314 * INCH, 0);
+        gableShape.closePath();
+        const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.4, bevelEnabled: false });
+        const rearGable = new THREE.Mesh(gableGeo, sidMat);
+        rearGable.rotation.y = -Math.PI / 2;
+        rearGable.position.set(0, riseH + eaveH, 0);
+        const frontGable = new THREE.Mesh(gableGeo, sidMat);
+        frontGable.rotation.y = -Math.PI / 2;
+        frontGable.position.set(mW + 0.4, riseH + eaveH, 0);
+        exteriorGroup.add(rearGable, frontGable);
+
+        // Dark Triangular Louver Vent at Front Peak (X = 540")
+        const vent = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1.4, 3), mats.darkSteel);
+        vent.rotation.z = -Math.PI / 2; vent.position.set(mW + 0.55, riseH + eaveH + 92 * INCH, 157 * INCH);
+        exteriorGroup.add(vent);
+
+        // Rear Shingled Pent-Roof Brow Ledge above 2nd-Flr Double Doors
+        const pent = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.35, mZ + 1.0), shMat);
+        pent.position.set(-1.0, riseH + eaveH, mZ / 2); pent.rotation.z = 0.28;
+        roofShingleGroup.add(pent);
+      }
+
+      // ---------------------------------------------------------------------
+      // 4. SINGLE-STORY BRICK RANCH WING + ATTACHED OPEN CARPORT (X: 280..540", Z: 314..842")
+      // ---------------------------------------------------------------------
+      if (showWalls) {
+        // Front Wall (X = 540", Z = 314..674")
+        const rfWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, eaveH, (674 - 314) * INCH), wallMat);
+        rfWall.position.set(rX2 + wallT / 2, riseH + eaveH / 2, (314 + 674) * 0.5 * INCH);
+        exteriorGroup.add(rfWall);
+
+        // Front Entry Single Door (Z = 340") + 2-Step Concrete Stoop
+        const fDoor = createExtSingleDoor(extState.singleDoorAngleDeg);
+        fDoor.rotation.y = Math.PI / 2; fDoor.position.set(rX2 + wallT / 2, riseH, 340 * INCH);
+        const stoop1 = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.65, 5.2), mats.extConcrete);
+        stoop1.position.set(rX2 + 2.1, riseH - 0.32, 340 * INCH);
+        const stoop2 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.65, 5.8), mats.extConcrete);
+        stoop2.position.set(rX2 + 2.6, riseH - 0.95, 340 * INCH);
+        exteriorGroup.add(fDoor, stoop1, stoop2);
+
+        // Large 3-Panel Picture Window (Z = 425", 100"W x 56"H) & Left Twin Window (Z = 602", 68"W x 40"H)
+        const picWin = createExtWindow(100 * INCH, 56 * INCH, 3);
+        picWin.rotation.y = Math.PI / 2; picWin.position.set(rX2 + wallT / 2, riseH + 52 * INCH, 425 * INCH);
+        const rTwin = createExtWindow(68 * INCH, 40 * INCH, 2);
+        rTwin.rotation.y = Math.PI / 2; rTwin.position.set(rX2 + wallT / 2, riseH + 54 * INCH, 602 * INCH);
+        exteriorGroup.add(picWin, rTwin);
+
+        // Back Courtyard Wall (X = 280", Z = 404..674") + 2 Windows
+        const rbWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, eaveH, (674 - 404) * INCH), wallMat);
+        rbWall.position.set(rX1 - wallT / 2, riseH + eaveH / 2, (404 + 674) * 0.5 * INCH);
+        const cbWin1 = createExtWindow(32 * INCH, 34 * INCH, 1);
+        cbWin1.rotation.y = Math.PI / 2; cbWin1.position.set(rX1 - wallT / 2, riseH + 56 * INCH, 435 * INCH);
+        const cbWin2 = createExtWindow(34 * INCH, 54 * INCH, 1);
+        cbWin2.rotation.y = Math.PI / 2; cbWin2.position.set(rX1 - wallT / 2, riseH + 50 * INCH, 585 * INCH);
+        exteriorGroup.add(rbWall, cbWin1, cbWin2);
+
+        // Shared Carport Brick Wall (Z = 674", X = 280..540") + 36" Single Door (X=425") + Window (X=345")
+        const cpWall = new THREE.Mesh(new THREE.BoxGeometry(rD, eaveH, wallT), wallMat);
+        cpWall.position.set(rX1 + rD / 2, riseH + eaveH / 2, 674 * INCH);
+        const cpDoor = createExtSingleDoor(extState.singleDoorAngleDeg);
+        cpDoor.position.set(425 * INCH, riseH, 674 * INCH);
+        const cpWin = createExtWindow(42 * INCH, 38 * INCH, 1);
+        cpWin.position.set(345 * INCH, riseH + 54 * INCH, 674 * INCH);
+        exteriorGroup.add(cpWall, cpDoor, cpWin);
+
+        // Carport End Gable Cream Siding Triangle (Z = 842")
+        const cpGable = new THREE.Shape();
+        cpGable.moveTo(0, 0); cpGable.lineTo(rD / 2, 34 * INCH); cpGable.lineTo(rD, 0); cpGable.closePath();
+        const cpGableM = new THREE.Mesh(new THREE.ExtrudeGeometry(cpGable, { depth: 0.35, bevelEnabled: false }), sidMat);
+        cpGableM.position.set(rX1, riseH + eaveH, 842 * INCH);
+        exteriorGroup.add(cpGableM);
+      }
+
+      // 3 Cream Vertical Carport Support Posts along Z = 842"
+      [290, 410, 530].forEach(px => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, eaveH, 0.42), mats.extTrimWhite);
+        post.position.set(px * INCH, riseH + eaveH / 2, 840 * INCH);
+        exteriorGroup.add(post);
+      });
+
+      // ---------------------------------------------------------------------
+      // 5. GAMBREL & STEPPED RANCH ROOF SHEATHING + EXPOSED 3D WOOD RAFTERS (24" O.C.)
+      // ---------------------------------------------------------------------
+      function addRoofPlane(x1, x2, z1, y1, z2, y2, rafterAxis = 'x') {
+        const dz = z2 - z1, dy = y2 - y1, slopeLen = Math.hypot(dz, dy), ang = Math.atan2(dy, dz);
+        const midX = (x1 + x2) / 2, midY = (y1 + y2) / 2, midZ = (z1 + z2) / 2, spanX = Math.abs(x2 - x1);
+        const sh = new THREE.Mesh(new THREE.BoxGeometry(spanX, 0.25, slopeLen), shMat);
+        sh.position.set(midX, midY + 0.15, midZ); sh.rotation.x = -ang;
+        roofShingleGroup.add(sh);
+
+        if (extState.showRafters) {
+          for (let rx = x1 + 0.5; rx <= x2 - 0.5; rx += 2.0) {
+            const raf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, slopeLen), mats.woodJoist);
+            raf.position.set(rx, midY - 0.25, midZ); raf.rotation.x = -ang;
+            roofRafterGroup.add(raf);
+          }
+        }
+      }
+
+      // Main Wing Asymmetric Gambrel Roof (X = -1' to 46')
+      const yEave = riseH + eaveH;
+      addRoofPlane(-1, mW + 1, -8 * INCH, yEave - 6 * INCH, 26 * INCH, yEave + 64 * INCH);        // Steep Mansard Cheek (Z=0)
+      addRoofPlane(-1, mW + 1, 26 * INCH, yEave + 64 * INCH, 157 * INCH, yEave + 107 * INCH);     // Upper Front Slope
+      addRoofPlane(-1, mW + 1, 157 * INCH, yEave + 107 * INCH, 314 * INCH, yEave + 44 * INCH);    // Upper Rear Slope
+      addRoofPlane(-1, 286 * INCH, 314 * INCH, yEave + 33 * INCH, 414 * INCH, yEave - 6 * INCH);  // Lower Courtyard Shed Roof
+
+      // Ridge Beam on Main Wing
+      if (extState.showRafters) {
+        const ridge = new THREE.Mesh(new THREE.BoxGeometry(mW + 2, 0.75, 0.22), mats.woodJoist);
+        ridge.position.set(mW / 2, yEave + 106.5 * INCH, 157 * INCH);
+        roofRafterGroup.add(ridge);
+      }
+
+      // Stepped Gable Roofs for Ranch Wing & Carport (3 descending ridge heights)
+      const ranchSections = [
+        { z1: 314 * INCH, z2: 530 * INCH, rH: 54 * INCH },
+        { z1: 530 * INCH, z2: 674 * INCH, rH: 44 * INCH },
+        { z1: 674 * INCH, z2: 848 * INCH, rH: 34 * INCH }
+      ];
+      const rMidX = (rX1 + rX2) / 2, halfSpan = (rX2 - rX1) / 2 + 1.0;
+      ranchSections.forEach(sec => {
+        const spanZ = sec.z2 - sec.z1, midZ = (sec.z1 + sec.z2) / 2;
+        const slopeL = Math.hypot(halfSpan, sec.rH), ang = Math.atan2(sec.rH, halfSpan);
+        [-1, 1].forEach(side => {
+          const sh = new THREE.Mesh(new THREE.BoxGeometry(slopeL, 0.25, spanZ), shMat);
+          sh.position.set(rMidX + side * halfSpan / 2, yEave + sec.rH / 2 + 0.15, midZ);
+          sh.rotation.z = -side * ang;
+          roofShingleGroup.add(sh);
+          if (extState.showRafters) {
+            for (let rz = sec.z1 + 0.5; rz <= sec.z2 - 0.5; rz += 2.0) {
+              const raf = new THREE.Mesh(new THREE.BoxGeometry(slopeL, 0.5, 0.14), mats.woodJoist);
+              raf.position.set(rMidX + side * halfSpan / 2, yEave + sec.rH / 2 - 0.22, rz);
+              raf.rotation.z = -side * ang;
+              roofRafterGroup.add(raf);
+            }
+          }
+        });
+      });
+
+      roofShingleGroup.visible = (extState.roofMode === 'shingles' || extState.roofMode === 'xray');
+      roofRafterGroup.visible = (extState.showRafters && extState.roofMode !== 'hidden');
+
+      // ---------------------------------------------------------------------
+      // 6. SLOPED HILLSIDE TERRAIN, DRIVEWAY APRON, RETAINING WALL & CONCRETE STEPS
+      // ---------------------------------------------------------------------
+      if (extState.showTerrain) {
+        const yardY = riseH - 0.5;
+        // Front Yard (X > 540")
+        const frontYard = new THREE.Mesh(new THREE.PlaneGeometry(36, 95), mats.extGrass);
+        frontYard.rotation.x = -Math.PI / 2; frontYard.position.set(mW + 18, yardY, 38);
+        // Rear & Courtyard Yard (X < 0" & Z > 404")
+        const rearYard = new THREE.Mesh(new THREE.PlaneGeometry(24, 52), mats.extGrass);
+        rearYard.rotation.x = -Math.PI / 2; rearYard.position.set(-12, yardY, 26);
+        const courtYard = new THREE.Mesh(new THREE.PlaneGeometry(32, 46), mats.extGrass);
+        courtYard.rotation.x = -Math.PI / 2; courtYard.position.set(12, yardY, 56);
+        const carportYard = new THREE.Mesh(new THREE.PlaneGeometry(42, 22), mats.extGrass);
+        carportYard.rotation.x = -Math.PI / 2; carportYard.position.set(38, yardY, 81);
+        // Sloped Hillside Bank along Driveway Side (Z < 0, sloping from X=540" Y=yardY down to X=290" Y=0)
+        const bankLen = Math.hypot(bLen, yardY), bankAng = Math.atan2(yardY, bLen);
+        const slopeBank = new THREE.Mesh(new THREE.PlaneGeometry(bankLen, 22), mats.extGrass);
+        slopeBank.rotation.x = -Math.PI / 2; slopeBank.rotation.y = -bankAng;
+        slopeBank.position.set(bX1 + bLen / 2, yardY / 2, -11);
+        // Concrete Driveway Apron in front of Garage Doors
+        const drive = new THREE.Mesh(new THREE.PlaneGeometry(28, 16), mats.extConcrete);
+        drive.rotation.x = -Math.PI / 2; drive.position.set(12, -0.04, -8);
+        // Retaining Wall & Exterior Concrete Steps beside Right Garage Door (X < 0, Z = 0..10')
+        const retWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7.5, 11), mats.extFoundation);
+        retWall.position.set(-1.2, 3.75, 4.5);
+        for (let i = 0; i < 12; i++) {
+          const st = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.78, 0.95), mats.extConcrete);
+          st.position.set(-3.4, i * 0.78 + 0.39, i * 0.92 - 1.0);
+          terrainGroup.add(st);
+        }
+        terrainGroup.add(frontYard, rearYard, courtYard, carportYard, slopeBank, drive, retWall);
+      }
+      terrainGroup.visible = extState.showTerrain;
+    }
+
+    // =========================================================================
+    // 4. FLOOR 2 (ROBOT LAUNDRY ROOM — NATIVE INCHES INSIDE laundryRoot)
+    // =========================================================================
+    const LAB_CATS = [
+      { code: 'RES', title: '1/4W & SMD Resistors', color: '#38bdf8', parts: ['10kΩ 1% 0805', '1kΩ Metal Film', '4.7kΩ Pull-Up'] },
+      { code: 'CAP', title: 'MLCC & Electrolytics', color: '#22c55e', parts: ['100nF 50V X7R', '470uF 35V Low-ESR', '10uF 25V 0805'] },
+      { code: 'SEMI', title: 'MOSFETs & Drivers', color: '#f59e0b', parts: ['IRLZ44N MOSFET', '2N7002 SOT-23', 'AO3400A N-Ch'] },
+      { code: 'IC', title: 'MCUs, Op-Amps & Regs', color: '#a855f7', parts: ['LM2596 Buck IC', 'ESP32-S3 Modules', 'INA219 Current Sense'] },
+      { code: 'CONN', title: 'JST, Molex & Headers', color: '#14b8a6', parts: ['JST-XH 2-6 Pin', '2.54mm Headers', 'XT60 / XT30 Pairs'] },
+      { code: 'SW', title: 'Tactile & Toggle SW', color: '#eab308', parts: ['6×6mm Tactile', 'SPDT Mini Toggle', 'Limit Switch'] }
+    ];
+    const binBodyGeo = new THREE.BoxGeometry(13.6, 3.0, 10.6);
+    const binLidGeo = new THREE.BoxGeometry(14.1, 0.38, 11.1);
+    const binLabelMatCache = new Map();
+
+    function drawQrToCanvas(ctx, x, y, size, text) {
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, size, size);
+      const cells = 9, step = size / cells;
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+      ctx.fillStyle = '#0f172a';
+      for (let r = 0; r < cells; r++) for (let c = 0; c < cells; c++) {
+        const isF = (r < 3 && c < 3) || (r < 3 && c >= 6) || (r >= 6 && c < 3);
+        const fBit = isF && !((r === 1 && c === 1) || (r === 1 && c === 7) || (r === 7 && c === 1));
+        const bit = isF ? fBit : (((hash >>> ((r * 9 + c) % 24)) ^ (r * 7 + c * 13)) & 1);
+        if (bit) ctx.fillRect(x + c * step, y + r * step, Math.ceil(step), Math.ceil(step));
+      }
+    }
+
+    function getBinLabelMat(binId, cat) {
+      const k = `${binId}_${cat.code}`;
+      if (binLabelMatCache.has(k)) return binLabelMatCache.get(k);
+      const c = document.createElement('canvas'); c.width = 160; c.height = 48;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, 160, 48);
+      ctx.fillStyle = cat.color; ctx.fillRect(0, 0, 8, 48);
+      drawQrToCanvas(ctx, 12, 6, 36, binId);
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 14px monospace'; ctx.fillText(cat.code, 54, 19);
+      ctx.fillStyle = '#334155'; ctx.font = 'bold 10px monospace'; ctx.fillText(binId, 54, 34);
+      const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) });
+      binLabelMatCache.set(k, mat); return mat;
+    }
+
+    function rebuildLaundryRoom() {
+      clearGroup(lRoomGroup); clearGroup(lWdGroup); clearGroup(lDesksGroup);
+      clearGroup(lRackGroup); clearGroup(lBinsGroup); clearGroup(lElecGroup);
+      clearGroup(lRobotGroup); clearGroup(lCvCamGroup);
+      binCatalog = []; lBinHitBoxes = []; binVisualMap.clear(); binHighlightMesh = null;
+      shelfMeshesForBlink = []; wallCamLeds = [];
+
+      const W = lState.width, L = lState.length, usableL = lUsableL(), tallH = lNetTallH(), shortH = lNetShortH();
+      const wallMat = lState.xray ? mats.lWallXray : mats.lWallGray;
+
+      // 1. Gunstock Oak Floor
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(W, lState.floorThk, L), mats.lOakFloor);
+      floor.position.set(W / 2, -lState.floorThk / 2, -L / 2); lRoomGroup.add(floor);
+
+      // 2. Short Wall (lx=0, 14" OC studs) & Tall Wall (lx=90, 16" OC studs)
+      const shortPly = new THREE.Mesh(new THREE.BoxGeometry(lState.plywoodThk, shortH, usableL), wallMat);
+      shortPly.position.set(-lState.plywoodThk / 2, shortH / 2, -usableL / 2); lRoomGroup.add(shortPly);
+      for (let z = 1.5; z <= usableL - 1; z += lState.shortStudOC) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(3.5, shortH - 4.5, 1.5), mats.woodStud);
+        st.position.set(-lState.plywoodThk - 1.75, 1.5 + (shortH - 4.5) / 2, -z); lRoomGroup.add(st);
+      }
+      const tallPly = new THREE.Mesh(new THREE.BoxGeometry(lState.plywoodThk, tallH, usableL), wallMat);
+      tallPly.position.set(W + lState.plywoodThk / 2, tallH / 2, -usableL / 2); lRoomGroup.add(tallPly);
+      for (let z = 1.5; z <= usableL - 1; z += lState.studOC) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(3.5, tallH - 4.5, 1.5), mats.woodStud);
+        st.position.set(W + lState.plywoodThk + 1.75, 1.5 + (tallH - 4.5) / 2, -z); lRoomGroup.add(st);
+      }
+
+      // 3. Back Brick Wall (lz=-196) + Furring + Gray Plywood
+      const backShape = new THREE.Shape();
+      backShape.moveTo(0, 0); backShape.lineTo(W, 0); backShape.lineTo(W, tallH); backShape.lineTo(0, shortH); backShape.closePath();
+      const backPly = new THREE.Mesh(new THREE.ExtrudeGeometry(backShape, { depth: lState.plywoodThk, bevelEnabled: false }), wallMat);
+      backPly.position.set(0, 0, -usableL - lState.plywoodThk); lRoomGroup.add(backPly);
+      const brick = new THREE.Mesh(new THREE.ExtrudeGeometry(backShape, { depth: 4, bevelEnabled: false }), mats.lBrick);
+      brick.position.set(0, 0, -L - 4); lRoomGroup.add(brick);
+
+      // 4. Sloped Rafters & 5/8" Drywall Ceiling
+      const dy = tallH - shortH, avgH = (tallH + shortH) / 2, slopeLen = Math.hypot(W + 6, dy), slopeAng = Math.atan2(dy, W);
+      for (let z = 2; z <= usableL - 1; z += 16) {
+        const raf = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 5.5, 1.5), mats.woodJoist);
+        raf.position.set(W / 2, avgH + 3.2, -z); raf.rotation.z = slopeAng; lRoomGroup.add(raf);
+      }
+      if (lState.ceilMode !== 'hidden') {
+        const cMat = lState.ceilMode === 'translucent' ? mats.lDrywallTrans : mats.lDrywall;
+        const cSlab = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, lState.drywallThk, usableL), cMat);
+        cSlab.position.set(W / 2, avgH + lState.drywallThk / 2, -usableL / 2); cSlab.rotation.z = slopeAng; lRoomGroup.add(cSlab);
+      }
+
+      // 5. 34" Cased Front Entrance (lz=0, lx=65)
+      const ent = lState.entrance, tr = ent.trim;
+      [-ent.width / 2 - tr / 2, ent.width / 2 + tr / 2].forEach(jx => {
+        const j = new THREE.Mesh(new THREE.BoxGeometry(tr, ent.height + tr, 4.5), mats.lWhite);
+        j.position.set(ent.pos + jx, (ent.height + tr) / 2, -1); lRoomGroup.add(j);
+      });
+      const eHdr = new THREE.Mesh(new THREE.BoxGeometry(ent.width + tr * 2, tr, 4.5), mats.lWhite);
+      eHdr.position.set(ent.pos, ent.height + tr / 2, -1); lRoomGroup.add(eHdr);
+
+      // 6. 3x White 4x4 Roof Tie-Beams
+      const beamZs = lTieBeamZs(), bs = lState.beams.size;
+      beamZs.forEach(bz => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(W, bs, bs), mats.lWhite);
+        b.position.set(W / 2, lState.beams.y, -bz); lRoomGroup.add(b);
+      });
+
+      // 7. Stacked Washer/Dryer & White Partition Wall
+      const wd = lState.wd;
+      const wdBody = new THREE.Mesh(new THREE.BoxGeometry(wd.d, wd.h, wd.w), mats.lWdMetal);
+      wdBody.position.set(wd.vent + wd.d / 2, wd.h / 2, -(wd.zPos + wd.w / 2)); lWdGroup.add(wdBody);
+      [21, 56].forEach(dyPos => {
+        const dGlass = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 1.2, 20), mats.lWdGlass);
+        dGlass.rotation.z = Math.PI / 2; dGlass.position.set(wd.vent + wd.d + 0.3, dyPos, -(wd.zPos + wd.w / 2)); lWdGroup.add(dGlass);
+      });
+      const ww = lState.wdWall, hWall = lCeilYAtX(ww.depth * 0.5);
+      const pWall = new THREE.Mesh(new THREE.BoxGeometry(ww.depth, hWall, ww.thk), mats.lWhite);
+      pWall.position.set(ww.depth / 2, hWall / 2, -(ww.pos + ww.thk / 2)); lWdGroup.add(pWall);
+
+      // 8. 2x Sit-Stand Desks along Short Wall
+      lState.desks.forEach(d => {
+        const top = new THREE.Mesh(new THREE.BoxGeometry(d.d, 1.4, d.w), mats.lDeskTop);
+        top.position.set(d.d / 2 + 0.5, d.h - 0.7, -(d.zPos + d.w / 2)); lDesksGroup.add(top);
+        [5, d.w - 5].forEach(lz => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(2.8, d.h - 1.4, 2.8), mats.lRobotDark);
+          leg.position.set(d.d / 2 + 0.5, (d.h - 1.4) / 2, -(d.zPos + lz)); lDesksGroup.add(leg);
+        });
+      });
+
+      // 9. Monolithic Baker's Rack + Grooved Divider Boards + QR Tapered Bins
+      const bays = lState.rack.bays, bw = lState.rack.bayWidth, depth = lState.rack.depth;
+      const xBack = W - lState.rack.wallGap, xFront = xBack - depth, bHalf = bs / 2;
+      const autoMaxY = lState.beams.enabled ? (lState.beams.y - bHalf - 3.5) : 92;
+
+      for (let p = 0; p <= bays; p++) {
+        const pz = lState.rack.zOffset + p * bw;
+        [xFront + 0.7, xBack - 0.7].forEach(px => {
+          const maxH = Math.min(144, lCeilYAtX(px) - 0.5);
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, maxH, 10), mats.lChrome);
+          pole.position.set(px, maxH / 2, -pz); lRackGroup.add(pole);
+          if (maxH > 72) {
+            const coup = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 3.0, 10), mats.lCoupler);
+            coup.position.set(px, 72, -pz); lRackGroup.add(coup);
+          }
+        });
+      }
+
+      const tiers = lState.rack.tiers, topShelfMax = Math.min(lCeilYAtX(xFront) - 8, 118);
+      const shelfYs = Array.from({ length: tiers }, (_, t) => 6 + (t / Math.max(1, tiers - 1)) * (topShelfMax - 6));
+      let catIdx = 0;
+
+      for (let b = 0; b < bays; b++) {
+        const zStart = lState.rack.zOffset + b * bw, zMid = -(zStart + bw / 2), yOff = (b % 2 === 1) ? 1.25 : 0;
+        shelfYs.forEach((baseY, tIdx) => {
+          const sy = baseY + yOff;
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(depth, 1.25, bw - 0.8), mats.lChrome);
+          shelf.position.set(xFront + depth / 2, sy, zMid); lRackGroup.add(shelf); shelfMeshesForBlink.push(shelf);
+          if (!lState.bins.show || tIdx >= shelfYs.length - 1) return;
+          const clearH = (shelfYs[tIdx + 1] + yOff - 0.8) - (sy + 0.7);
+          if (clearH < 3.6) return;
+          const cols = 4, colStep = (bw - 2.0) / cols;
+
+          if (lState.bins.mode === 'slotted') {
+            for (let d = 0; d <= cols; d++) {
+              const bd = new THREE.Mesh(new THREE.BoxGeometry(depth - 1.5, clearH, 0.35), mats.lGrooveBoard);
+              bd.position.set(xFront + depth / 2, sy + 0.65 + clearH / 2, -(zStart + 1.0 + d * colStep)); lRackGroup.add(bd);
+            }
+          }
+          const pitch = lState.bins.mode === 'slotted' ? lState.bins.slotPitch : 3.05;
+          const rowsFit = Math.max(1, Math.min(4, Math.floor(clearH / pitch)));
+          for (let r = 0; r < rowsFit; r++) {
+            const by = sy + 0.85 + r * pitch;
+            for (let c = 0; c < cols; c++) {
+              const bz = -(zStart + 1.0 + (c + 0.5) * colStep);
+              const hitsBeam = lState.beams.enabled && beamZs.some(bmZ => Math.abs(bmZ - (-bz)) < (bHalf + 5.7) && (by < lState.beams.y + bHalf && (by + 3.4) > lState.beams.y - bHalf));
+              if (hitsBeam) continue;
+              const binId = `B${b + 1}-T${tIdx + 1}R${r + 1}-C${c + 1}`;
+              const cat = LAB_CATS[catIdx % LAB_CATS.length]; catIdx++;
+              const bx = xFront + depth / 2;
+              const rec = {
+                id: binId, bay: b + 1, x: bx, y: by, z: bz, code: cat.code, title: cat.title, color: cat.color,
+                parts: cat.parts.map((n, pi) => ({ name: n, qty: 20 + ((catIdx * 7 + pi * 11) % 150) })),
+                autoAccessible: by <= autoMaxY
+              };
+              binCatalog.push(rec);
+              const g = new THREE.Group();
+              const body = new THREE.Mesh(binBodyGeo, mats.lBinBody); body.position.y = 1.5;
+              const lid = new THREE.Mesh(binLidGeo, mats.lBinLid); lid.position.y = 3.15;
+              const lbl = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.4), getBinLabelMat(binId, cat));
+              lbl.rotation.y = -Math.PI / 2; lbl.position.set(-6.85, 1.55, 0);
+              g.add(body, lid, lbl); g.position.set(bx, by, bz); lBinsGroup.add(g); binVisualMap.set(binId, g);
+              const hit = new THREE.Mesh(binBodyGeo, new THREE.MeshBasicMaterial({ visible: false }));
+              hit.position.set(bx, by + 1.6, bz); hit.userData.binId = binId; lBinsGroup.add(hit); lBinHitBoxes.push(hit);
+            }
+          }
+        });
+      }
+
+      // 10. 15A 2x6 Recessed LEDs + 20A Outlets & Romex
+      const dim = lState.elec.ledDimmer / 100;
+      const ledHex = 0xfff4e0;
+      hemiLight.intensity = lState.elec.nightMode ? 0.25 : 1.05;
+      dirLight.intensity = lState.elec.nightMode ? 0.15 : 1.0;
+      for (let r = 0; r < lState.elec.ledRows; r++) {
+        const z = 18 + (r / Math.max(1, lState.elec.ledRows - 1)) * (usableL - 36);
+        for (let c = 0; c < lState.elec.ledCols; c++) {
+          const x = 22 + (c / Math.max(1, lState.elec.ledCols - 1)) * (W - 44);
+          const lg = new THREE.Group(); lg.position.set(x, lCeilYAtX(x), -z); lg.rotation.z = slopeAng;
+          const trim = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.3, 14), mats.lWhite); trim.position.y = -0.1;
+          const lens = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.34, 14), new THREE.MeshBasicMaterial({ color: dim > 0 ? ledHex : 0x64748b }));
+          lens.position.y = -0.14; lg.add(trim, lens); lElecGroup.add(lg);
+          if (dim > 0 && (r + c) % 3 === 0) {
+            const pl = new THREE.PointLight(ledHex, (lState.elec.nightMode ? 1.1 : 0.55) * dim, 12, 1.6);
+            pl.position.set(x, lCeilYAtX(x) - 3, -z); lElecGroup.add(pl);
+          }
+        }
+      }
+      lState.elec.outlets.forEach(o => {
+        let bx = o.wall === 'short' ? -2.1 : (o.wall === 'tall' ? W + 2.1 : o.pos);
+        let bz = o.wall === 'back' ? -usableL - 1.6 : -o.pos;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 2.0), mats.lPvcBlue);
+        box.position.set(bx, o.y, bz); lElecGroup.add(box);
+      });
+      if (lState.elec.showWiring) {
+        const yPts = [new THREE.Vector3(W + 2.1, 4, -10), new THREE.Vector3(W + 2.1, 48, -10), new THREE.Vector3(W + 2.1, 48, -usableL - 1.6), new THREE.Vector3(-2.1, 48, -usableL - 1.6), new THREE.Vector3(-2.1, 48, -64)];
+        const curve = new THREE.CatmullRomCurve3(yPts, false, 'catmullrom', 0.02);
+        lElecGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.25, 6, false), mats.lRomexY));
+      }
+
+      // 11. 3x Short-Wall 4K Portrait CV Cameras
+      for (let i = 0; i < Math.min(3, bays); i++) {
+        const bz = -(lState.rack.zOffset + i * bw + bw * 0.5);
+        const cg = new THREE.Group(); cg.position.set(3.5, 62, bz);
+        cg.add(new THREE.Mesh(new THREE.BoxGeometry(2.8, 4.6, 2.6), mats.lRobotDark));
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), ledMat); led.position.set(1.5, 1.8, 0.7); cg.add(led);
+        lCvCamGroup.add(cg); wallCamLeds.push({ bay: i + 1, mat: ledMat });
+        if (lState.cvCams.showFov) {
+          const dx = xFront - 3.5, hw = 24, hh = 52;
+          const pts = [0,0,0, dx,hh,-hw, 0,0,0, dx,hh,hw, 0,0,0, dx,-hh,hw, 0,0,0, dx,-hh,-hw, dx,hh,-hw, dx,hh,hw, dx,hh,hw, dx,-hh,hw, dx,-hh,hw, dx,-hh,-hw, dx,-hh,-hw, dx,hh,-hw];
+          const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+          const fl = new THREE.LineSegments(fg, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22 }));
+          fl.position.set(3.5, 62, bz); lCvCamGroup.add(fl);
+        }
+      }
+
+      // 12. Telescoping 20lb AS/RS Stacker Robot
+      rebuildLaundryRobot();
+      document.getElementById('lbl-bot-bins').textContent = `${binCatalog.length} Bins`;
+      document.getElementById('lbl-l-bays').textContent = `${bays} Bay${bays > 1 ? 's' : ''} • ${lRackSpan()}"`;
+      renderInventoryList();
+      updateBinHighlightMesh();
+    }
+
+    // =========================================================================
+    // 5. LAUNDRY AS/RS ROBOT (ROUND BRASS TOP PIPE + 3/4" FLOOR INLAY + STATE MACHINE)
+    // =========================================================================
+    const robotRig = {
+      railX: 59.0, topRailOffsetX: 7.5, topRailRadius: 0.85, railClearForkX: -6.5,
+      curveStartZ: 44.0, curveRadius: 14.0, parkSpurLen: 8.0, topRailY: 89.2, parkS: 16.5,
+      mastGroup: null, innerMastGroup: null, carriageGroup: null, forkGroup: null,
+      finLeft: null, finRight: null, carriedBinMesh: null, beaconMat: null,
+      maxTelescopeExt: 24.5, maxLiftY: 105.5
+    };
+    const robotAnim = {
+      phase: 'IDLE', mastZ: 16.5, liftY: 78, telescopeExt: 0, forkX: 0, clamp: 0,
+      carriedBinId: null, targetBin: null, beepTimer: 0
+    };
+
+    let safetyAudioCtx = null;
+    function playSafetyBeep(freq = 960, dur = 0.11) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        if (!safetyAudioCtx) safetyAudioCtx = new AC();
+        if (safetyAudioCtx.state === 'suspended') safetyAudioCtx.resume();
+        const osc = safetyAudioCtx.createOscillator(), gain = safetyAudioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(freq, safetyAudioCtx.currentTime);
+        gain.gain.setValueAtTime(0.05, safetyAudioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, safetyAudioCtx.currentTime + dur);
+        osc.connect(gain); gain.connect(safetyAudioCtx.destination);
+        osc.start(); osc.stop(safetyAudioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function getRobotTrackPose(s) {
+      const railX = robotRig.railX, cz = robotRig.curveStartZ, R = robotRig.curveRadius;
+      const arcLen = (Math.PI / 2) * R, curveEndS = cz - arcLen;
+      if (s >= cz) return { x: railX, z: -s, yaw: 0, onSpur: false };
+      if (s >= curveEndS) {
+        const th = ((cz - s) / arcLen) * (Math.PI / 2);
+        return { x: (railX + R) - Math.cos(th) * R, z: -(cz - Math.sin(th) * R), yaw: th, onSpur: false };
+      }
+      const d = Math.min(robotRig.parkSpurLen, curveEndS - s);
+      return { x: (railX + R) + d, z: -(cz - R), yaw: Math.PI / 2, onSpur: true };
+    }
+
+    function rebuildLaundryRobot() {
+      clearGroup(lRobotGroup);
+      const W = lState.width, railX = W - lState.rack.wallGap - lState.rack.depth - 12.0;
+      const topRailX = railX + robotRig.topRailOffsetX, topCurveR = 6.5, curveR = topCurveR + robotRig.topRailOffsetX;
+      const curveStartZ = Math.max(36, lState.rack.zOffset - 1.5), railEndZ = lState.rack.zOffset + lRackSpan() + 4;
+      const topRailY = lState.beams.enabled ? (lState.beams.y - lState.beams.size / 2 - 3.05) : 89.2;
+      const pivotX = railX + curveR, pivotZ = -curveStartZ, arcLen = (Math.PI / 2) * curveR;
+      const curveEndS = curveStartZ - arcLen, parkSpurLen = Math.max(6.0, W - pivotX - 9.0);
+      const parkS = curveEndS - Math.min(5.5, parkSpurLen - 1.5);
+
+      Object.assign(robotRig, { railX, curveStartZ, curveRadius: curveR, parkSpurLen, topRailY, parkS });
+      if (robotAnim.phase === 'IDLE' && robotAnim.mastZ < curveStartZ) robotAnim.mastZ = parkS;
+
+      const buildCurve = (xStr, rC, spur, yLvl) => {
+        const path = new THREE.CurvePath();
+        path.add(new THREE.LineCurve3(new THREE.Vector3(xStr, yLvl, -railEndZ), new THREE.Vector3(xStr, yLvl, -curveStartZ)));
+        let prev = new THREE.Vector3(xStr, yLvl, -curveStartZ);
+        for (let i = 1; i <= 20; i++) {
+          const th = (i / 20) * (Math.PI / 2);
+          const cur = new THREE.Vector3(pivotX - Math.cos(th) * rC, yLvl, pivotZ + Math.sin(th) * rC);
+          path.add(new THREE.LineCurve3(prev, cur)); prev = cur;
+        }
+        path.add(new THREE.LineCurve3(prev, new THREE.Vector3(pivotX + spur, yLvl, pivotZ + rC)));
+        return path;
+      };
+
+      // Continuous Round Brass Top Pipe terminating into Right Tall Wall Flange (NO vertical floor pole!)
+      const topPipeCurve = buildCurve(topRailX, topCurveR, Math.max(8, W - pivotX), topRailY);
+      lRobotGroup.add(new THREE.Mesh(new THREE.TubeGeometry(topPipeCurve, 84, robotRig.topRailRadius, 14, false), mats.lBrass));
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.65, 18), mats.lBrass);
+      flange.rotation.z = Math.PI / 2; flange.position.set(W - 0.32, topRailY, pivotZ + topCurveR); lRobotGroup.add(flange);
+
+      // Flush 3/4" Recessed Floor Inlay Track (NO raised bottom rail)
+      const botCurve = buildCurve(railX, curveR, parkSpurLen + 2.5, 0.06);
+      const pts = botCurve.getSpacedPoints(64), posArr = [], idxArr = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(pts.length - 1, i + 1)];
+        const tan = new THREE.Vector3().subVectors(p1, p0).normalize();
+        const perp = new THREE.Vector3(-tan.z, 0, tan.x).multiplyScalar(0.85);
+        posArr.push(p.x - perp.x, 0.06, p.z - perp.z, p.x + perp.x, 0.06, p.z + perp.z);
+        if (i < pts.length - 1) { const b = i * 2; idxArr.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+      }
+      const inlayGeo = new THREE.BufferGeometry();
+      inlayGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+      inlayGeo.setIndex(idxArr); inlayGeo.computeVertexNormals();
+      lRobotGroup.add(new THREE.Mesh(inlayGeo, mats.lBrass));
+
+      // Mast, Nested Telescoping Inner Tubes, 2 Inline Roller-Blade Wheels, Carriage & Clamping Fork
+      const mast = new THREE.Group(), mastH = topRailY - 1.8, colHalfZ = 7.8;
+      [-colHalfZ, colHalfZ].forEach(cz => {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(2.1, mastH, 2.1), mats.lRobotAlu);
+        c.position.set(0, mastH / 2 + 2.4, cz); mast.add(c);
+      });
+      const topBridge = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, colHalfZ * 2 + 2.1), mats.lRobotDark);
+      topBridge.position.set(0, topRailY - 1.65, 0); mast.add(topBridge);
+      [-2.2, 2.2].forEach(az => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(robotRig.topRailOffsetX, 1.4, 1.8), mats.lRobotDark);
+        arm.position.set(robotRig.topRailOffsetX / 2, topRailY - 1.65, az); mast.add(arm);
+      });
+      // 2 Inline Roller-Blade Wheels
+      const wheelGeo = new THREE.CylinderGeometry(1.5, 1.5, 0.64, 18); wheelGeo.rotateZ(Math.PI / 2);
+      [-3.2, 3.2].forEach(wz => {
+        const w = new THREE.Mesh(wheelGeo, mats.lFork); w.position.set(0, 1.25, wz); mast.add(w);
+      });
+
+      const innerMast = new THREE.Group(), innerH = 44;
+      [-colHalfZ, colHalfZ].forEach(cz => {
+        const ic = new THREE.Mesh(new THREE.BoxGeometry(1.45, innerH, 1.45), mats.lInnerTube);
+        ic.position.set(0, mastH - innerH / 2, cz); innerMast.add(ic);
+      });
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, colHalfZ * 2 + 1.6), mats.lRobotDark);
+      cap.position.set(0, mastH + 0.5, 0); innerMast.add(cap);
+      mast.add(innerMast);
+
+      const ceilAtMast = lCeilYAtX(railX - 1.5);
+      robotRig.maxTelescopeExt = Math.max(0, Math.floor((ceilAtMast - (mastH + 1.8)) * 10) / 10);
+      robotRig.maxLiftY = Math.min(82 + robotRig.maxTelescopeExt, Math.floor((lCeilYAtX(railX + robotRig.railClearForkX - 7.1) - 4.2) * 10) / 10);
+
+      const carriage = new THREE.Group();
+      [-colHalfZ, colHalfZ].forEach(cz => {
+        const sh = new THREE.Mesh(new THREE.BoxGeometry(4.0, 5.0, 2.4), mats.lRobotDark);
+        sh.position.set(0, 1.8, cz); carriage.add(sh);
+      });
+      const underB = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.1, colHalfZ * 2), mats.lRobotAlu);
+      underB.position.y = -1.0; carriage.add(underB);
+      const beaconMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x000000, emissiveIntensity: 0 });
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 1.35, 12), beaconMat);
+      beacon.position.set(0, 4.9, -colHalfZ); carriage.add(beacon);
+
+      const fork = new THREE.Group();
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.55, 9.2), mats.lRobotDark); deck.position.y = -0.35; fork.add(deck);
+      [-3.3, 3.3].forEach(tz => {
+        const t = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.42, 1.25), mats.lFork); t.position.set(0, 0.12, tz); fork.add(t);
+      });
+      const finL = new THREE.Mesh(new THREE.BoxGeometry(11.4, 2.25, 0.38), mats.lFin); finL.position.set(0, 1.38, -6.1);
+      const finR = finL.clone(); finR.position.z = 6.1; fork.add(finL, finR);
+
+      const carried = new THREE.Group();
+      const cb = new THREE.Mesh(binBodyGeo, mats.lBinBody); cb.position.y = 1.65;
+      const cl = new THREE.Mesh(binLidGeo, mats.lBinLid); cl.position.y = 3.25;
+      carried.add(cb, cl); carried.visible = false; fork.add(carried);
+
+      carriage.add(fork); mast.add(carriage); lRobotGroup.add(mast);
+      Object.assign(robotRig, { mastGroup: mast, innerMastGroup: innerMast, carriageGroup: carriage, forkGroup: fork, finLeft: finL, finRight: finR, carriedBinMesh: carried, beaconMat });
+      applyRobotRigPose();
+    }
+
+    function applyRobotRigPose() {
+      if (!robotRig.mastGroup) return;
+      const pose = getRobotTrackPose(robotAnim.mastZ);
+      robotRig.mastGroup.position.set(pose.x, 0, pose.z);
+      robotRig.mastGroup.rotation.y = pose.yaw;
+      robotAnim.liftY = Math.max(6, Math.min(robotRig.maxLiftY, robotAnim.liftY));
+      robotAnim.telescopeExt = Math.max(0, Math.min(robotRig.maxTelescopeExt, robotAnim.liftY - 82));
+      robotRig.innerMastGroup.position.y = robotAnim.telescopeExt;
+      robotRig.carriageGroup.position.set(0, robotAnim.liftY, 0);
+      robotRig.forkGroup.position.set(robotAnim.forkX, 0, 0);
+      const fOff = 6.2 - (robotAnim.clamp / 100) * 0.72;
+      robotRig.finLeft.position.z = -fOff; robotRig.finRight.position.z = fOff;
+      robotRig.carriedBinMesh.visible = !!robotAnim.carriedBinId;
+      binVisualMap.forEach((grp, id) => { grp.visible = (id !== robotAnim.carriedBinId); });
+    }
+
+    function moveToward(cur, tgt, step) { return Math.abs(tgt - cur) <= step ? tgt : cur + Math.sign(tgt - cur) * step; }
+
+    function commandRobotPark() {
+      robotAnim.targetBin = null;
+      robotAnim.phase = (robotAnim.liftY > 82) ? 'PARK_DUCK' : 'PARK_MOVE';
+      document.getElementById('botStatusLbl').textContent = 'GLIDING TO BRASS CORNER PARK (78")';
+    }
+    function commandRobotFetch(binId) {
+      const target = binCatalog.find(b => b.id === binId) || binCatalog[0];
+      if (!target) return;
+      robotAnim.targetBin = target; robotAnim.carriedBinId = null;
+      selectedBinId = target.id; updateBinHighlightMesh();
+      robotAnim.phase = (robotAnim.liftY > 82) ? 'BEAM_DUCK' : 'MOVE_TO_BIN';
+      document.getElementById('botStatusLbl').textContent = `FETCHING ${target.id}`;
+    }
+    function commandRobotLowPick() {
+      const sorted = [...binCatalog].sort((a, b) => a.y - b.y);
+      const pick = sorted.find(b => b.bay === 2 && b.y < 16) || sorted[0];
+      if (pick) commandRobotFetch(pick.id);
+    }
+    function commandRobotHighPick() {
+      const maxY = robotRig.maxLiftY - 0.5;
+      const high = binCatalog.filter(b => b.y > 90 && b.y <= maxY).sort((a, b) => b.y - a.y);
+      const pick = high.find(b => b.bay === 2) || high[0] || binCatalog[binCatalog.length - 1];
+      if (pick) commandRobotFetch(pick.id);
+    }
+    function commandRobotReturn() {
+      if (!robotAnim.carriedBinId || !robotAnim.targetBin) return;
+      robotAnim.phase = (robotAnim.liftY > 82) ? 'RETURN_DUCK' : 'RETURN_MOVE';
+      document.getElementById('botStatusLbl').textContent = `RETURNING ${robotAnim.carriedBinId}`;
+    }
+
+    function updateRobot(dt) {
+      if (robotAnim.phase === 'IDLE') return;
+      const sZ = 46 * dt, sY = 32 * dt, sX = 22 * dt;
+      const bin = robotAnim.targetBin, grabX = bin ? (bin.x - robotRig.railX) : 17.5;
+      const clearX = robotRig.railClearForkX, safeY = 78;
+
+      if (robotAnim.phase === 'BEAM_DUCK') {
+        robotAnim.forkX = moveToward(robotAnim.forkX, clearX, sX);
+        if (Math.abs(robotAnim.forkX - clearX) < 0.3) robotAnim.liftY = moveToward(robotAnim.liftY, safeY, sY);
+        if (Math.abs(robotAnim.forkX - clearX) < 0.3 && robotAnim.liftY <= safeY + 0.2) robotAnim.phase = 'MOVE_TO_BIN';
+      } else if (robotAnim.phase === 'MOVE_TO_BIN' && bin) {
+        const tgtY = Math.min(robotRig.maxLiftY, bin.y - 0.15), needsHigh = tgtY > safeY + 0.5;
+        const atCol = Math.abs(robotAnim.mastZ - (-bin.z)) < 0.25;
+        robotAnim.clamp = moveToward(robotAnim.clamp, 0, 200 * dt);
+        if (!atCol) {
+          robotAnim.forkX = moveToward(robotAnim.forkX, 0, sX);
+          robotAnim.liftY = moveToward(robotAnim.liftY, safeY, sY);
+          if (Math.abs(robotAnim.liftY - safeY) < 0.6 && Math.abs(robotAnim.forkX) < 0.4) robotAnim.mastZ = moveToward(robotAnim.mastZ, -bin.z, sZ);
+        } else if (needsHigh) {
+          robotAnim.forkX = moveToward(robotAnim.forkX, clearX, sX);
+          if (Math.abs(robotAnim.forkX - clearX) < 0.25) robotAnim.phase = 'EXTEND_MAST';
+        } else {
+          robotAnim.forkX = moveToward(robotAnim.forkX, 0, sX);
+          robotAnim.liftY = moveToward(robotAnim.liftY, tgtY, sY);
+          if (Math.abs(robotAnim.liftY - tgtY) < 0.2 && Math.abs(robotAnim.forkX) < 0.2) robotAnim.phase = 'EXTEND_FORK';
+        }
+      } else if (robotAnim.phase === 'EXTEND_MAST' && bin) {
+        const tgtY = Math.min(robotRig.maxLiftY, bin.y - 0.15);
+        robotAnim.forkX = moveToward(robotAnim.forkX, clearX, sX);
+        if (Math.abs(robotAnim.forkX - clearX) < 0.3) robotAnim.liftY = moveToward(robotAnim.liftY, tgtY, sY * 0.85);
+        if (Math.abs(robotAnim.liftY - tgtY) < 0.2) robotAnim.phase = 'EXTEND_FORK';
+      } else if (robotAnim.phase === 'EXTEND_FORK' && bin) {
+        robotAnim.forkX = moveToward(robotAnim.forkX, grabX, sX);
+        if (Math.abs(robotAnim.forkX - grabX) < 0.2) { robotAnim.phase = 'CLAMP_LIFT'; robotAnim.carriedBinId = bin.id; }
+      } else if (robotAnim.phase === 'CLAMP_LIFT' && bin) {
+        robotAnim.clamp = moveToward(robotAnim.clamp, 100, 180 * dt);
+        robotAnim.liftY = moveToward(robotAnim.liftY, Math.min(robotRig.maxLiftY, bin.y + 0.35), 10 * dt);
+        if (robotAnim.clamp >= 99) robotAnim.phase = 'RETRACT';
+      } else if (robotAnim.phase === 'RETRACT') {
+        const tgtX = (robotAnim.liftY > safeY + 0.5) ? clearX : 0;
+        robotAnim.forkX = moveToward(robotAnim.forkX, tgtX, sX);
+        if (Math.abs(robotAnim.forkX - tgtX) < 0.2) robotAnim.phase = 'DELIVER_ELEVATE';
+      } else if (robotAnim.phase === 'DELIVER_ELEVATE') {
+        if (robotAnim.liftY > safeY + 0.5) robotAnim.forkX = moveToward(robotAnim.forkX, clearX, sX);
+        robotAnim.liftY = moveToward(robotAnim.liftY, safeY, sY * 0.95);
+        if (Math.abs(robotAnim.liftY - safeY) < 0.25) robotAnim.phase = 'DELIVER_MOVE';
+      } else if (robotAnim.phase === 'DELIVER_MOVE') {
+        const d1 = lState.desks[0], d2 = lState.desks[1];
+        const tgtZ = lState.robot.deliveryTarget === 'entrance' ? robotRig.parkS
+          : (lState.robot.deliveryTarget === 'desk2' ? d2.zPos + d2.w * 0.5 : d1.zPos + d1.w * 0.5);
+        robotAnim.forkX = moveToward(robotAnim.forkX, 0, sX);
+        robotAnim.mastZ = moveToward(robotAnim.mastZ, tgtZ, sZ);
+        robotAnim.liftY = moveToward(robotAnim.liftY, safeY, sY);
+        if (Math.abs(robotAnim.mastZ - tgtZ) < 0.2 && Math.abs(robotAnim.forkX) < 0.2) {
+          robotAnim.phase = 'DELIVER_LOWER'; robotAnim.beepTimer = 0; playSafetyBeep(960, 0.11);
+          document.getElementById('botStatusLbl').textContent = '⚠ BLINK & BEEP • LOWERING TO HUMAN';
+        }
+      } else if (robotAnim.phase === 'DELIVER_LOWER') {
+        const tgtY = lState.robot.deliveryTarget === 'entrance' ? 38 : (lState.robot.deliveryTarget === 'desk2' ? lState.desks[1].h + 1 : lState.desks[0].h + 1);
+        robotAnim.beepTimer += dt;
+        if (robotAnim.beepTimer >= 0.45) { robotAnim.beepTimer = 0; playSafetyBeep(960, 0.1); }
+        const blink = Math.floor(performance.now() / 160) % 2 === 0;
+        robotRig.beaconMat.emissive.setHex(blink ? 0xf59e0b : 0x000000);
+        robotRig.beaconMat.emissiveIntensity = blink ? 1.4 : 0;
+        robotAnim.liftY = moveToward(robotAnim.liftY, tgtY, sY * 0.72);
+        if (Math.abs(robotAnim.liftY - tgtY) < 0.2) { robotAnim.phase = 'HANDOFF'; playSafetyBeep(1320, 0.16); }
+      } else if (robotAnim.phase === 'HANDOFF') {
+        const hX = lState.robot.deliveryTarget === 'entrance' ? -11.0 : -13.0;
+        robotAnim.forkX = moveToward(robotAnim.forkX, hX, sX);
+        if (Math.abs(robotAnim.forkX - hX) < 0.2) {
+          robotAnim.phase = 'IDLE'; robotRig.beaconMat.emissive.setHex(0x000000);
+          document.getElementById('botStatusLbl').textContent = `HANDOFF READY • ${robotAnim.carriedBinId} ✓`;
+        }
+      } else if (robotAnim.phase === 'RETURN_DUCK') {
+        robotAnim.forkX = moveToward(robotAnim.forkX, clearX, sX);
+        if (Math.abs(robotAnim.forkX - clearX) < 0.3) robotAnim.liftY = moveToward(robotAnim.liftY, safeY, sY);
+        if (robotAnim.liftY <= safeY + 0.2) robotAnim.phase = 'RETURN_MOVE';
+      } else if (robotAnim.phase === 'RETURN_MOVE' && bin) {
+        const tgtY = Math.min(robotRig.maxLiftY, bin.y + 0.15), isH = tgtY > safeY + 0.5;
+        if (Math.abs(robotAnim.mastZ - (-bin.z)) >= 0.25) {
+          robotAnim.forkX = moveToward(robotAnim.forkX, 0, sX);
+          robotAnim.liftY = moveToward(robotAnim.liftY, safeY, sY);
+          if (Math.abs(robotAnim.liftY - safeY) < 0.6) robotAnim.mastZ = moveToward(robotAnim.mastZ, -bin.z, sZ);
+        } else {
+          const vX = isH ? clearX : 0;
+          robotAnim.forkX = moveToward(robotAnim.forkX, vX, sX);
+          if (Math.abs(robotAnim.forkX - vX) < 0.3) robotAnim.liftY = moveToward(robotAnim.liftY, tgtY, sY);
+          if (Math.abs(robotAnim.liftY - tgtY) < 0.2) {
+            robotAnim.carriedBinId = null; robotAnim.clamp = 0;
+            robotAnim.phase = isH ? 'PARK_DUCK' : 'PARK_MOVE';
+          }
+        }
+      } else if (robotAnim.phase === 'PARK_DUCK') {
+        robotAnim.forkX = moveToward(robotAnim.forkX, clearX, sX);
+        if (Math.abs(robotAnim.forkX - clearX) < 0.3) robotAnim.liftY = moveToward(robotAnim.liftY, safeY, sY);
+        if (robotAnim.liftY <= safeY + 0.2) robotAnim.phase = 'PARK_MOVE';
+      } else if (robotAnim.phase === 'PARK_MOVE') {
+        robotAnim.forkX = moveToward(robotAnim.forkX, 0, sX); robotAnim.clamp = moveToward(robotAnim.clamp, 0, 200 * dt);
+        robotAnim.liftY = moveToward(robotAnim.liftY, safeY, sY);
+        if (Math.abs(robotAnim.forkX) < 0.3 && Math.abs(robotAnim.liftY - safeY) < 0.5) robotAnim.mastZ = moveToward(robotAnim.mastZ, robotRig.parkS, sZ);
+        if (Math.abs(robotAnim.mastZ - robotRig.parkS) < 0.2 && Math.abs(robotAnim.liftY - safeY) < 0.2) {
+          robotAnim.phase = 'IDLE'; document.getElementById('botStatusLbl').textContent = 'HOMED HIGH (78") • BRASS CORNER ✓';
+        }
+      }
+      applyRobotRigPose();
+    }
+
+    // =========================================================================
+    // 6. 6'0" ARTICULATED HUMAN WALKER (PROFILE HEAD-CLEARANCE SIM)
+    // =========================================================================
+    const walkerState = {
+      profileMode: false, playing: true, progress: 0, speedMult: 1.0, slowMoFactor: 1.0,
+      criticalZ: 12.5, lastCrownZ: 8.0, savedOpacity: 0.45, rig: null,
+      clearLine: null, clearCap: null, clearLineMat: null, headLabel: null, isColliding: false, hitCount: 0
+    };
+
+    function buildWalkerRig() {
+      clearGroup(walkerGroup);
+      function addOutline(m, sx = 1.12, sy = 1.04, sz = 1.12) {
+        const o = new THREE.Mesh(m.geometry, mats.walkerOutline); o.scale.set(sx, sy, sz); m.add(o);
+      }
+      const root = new THREE.Group(), thighL = 1.50, shinL = 1.48, ankleH = 0.26, torsoH = 1.98;
+      const pelvis = new THREE.Group(); root.add(pelvis);
+      const hipM = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 0.56), mats.walkerPants); addOutline(hipM); pelvis.add(hipM);
+      const torso = new THREE.Group(); torso.position.y = 0.16; pelvis.add(torso);
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(1.18, torsoH, 0.62), mats.walkerShirt); chest.position.y = torsoH / 2; addOutline(chest); torso.add(chest);
+      const headG = new THREE.Group(); headG.position.y = torsoH + 0.10; torso.add(headG);
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 12), mats.walkerSkin); skull.scale.set(0.88, 1.04, 0.96); skull.position.y = 0.42; addOutline(skull); headG.add(skull);
+      const crown = new THREE.Object3D(); crown.position.set(0, 0.82, 0); headG.add(crown);
+
+      function makeLeg(sideX) {
+        const hip = new THREE.Group(); hip.position.set(sideX * 0.32, -0.05, 0); pelvis.add(hip);
+        const th = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, thighL, 10), mats.walkerPants); th.position.y = -thighL / 2; addOutline(th); hip.add(th);
+        const knee = new THREE.Group(); knee.position.y = -thighL; hip.add(knee);
+        const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, shinL, 10), mats.walkerPants); sh.position.y = -shinL / 2; addOutline(sh); knee.add(sh);
+        const ankle = new THREE.Group(); ankle.position.y = -shinL; knee.add(ankle);
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.32, ankleH, 0.88), mats.walkerBoot); boot.position.set(0, -ankleH / 2, 0.18); addOutline(boot); ankle.add(boot);
+        return { hip, knee, ankle };
+      }
+      const leftLeg = makeLeg(1), rightLeg = makeLeg(-1);
+      walkerGroup.add(root);
+
+      const clearLineMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+      const clearLine = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1, 8), clearLineMat);
+      const clearCap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 14), clearLineMat);
+      walkerGroup.add(clearLine, clearCap);
+
+      walkerState.rig = { root, pelvis, torso, headGroup: headG, skull, crownMarker: crown, leftLeg, rightLeg, thighL, shinL, ankleH };
+      Object.assign(walkerState, { clearLine, clearCap, clearLineMat });
+      walkerGroup.visible = gState.showWalker;
+    }
+
+    function solveLegIK(leg, hipY, hipZ, footY, footZ, thL, shL, ankH) {
+      const dy = (footY + ankH) - hipY, dz = footZ - hipZ;
+      const d = Math.max(0.35, Math.min((thL + shL) * 0.992, Math.hypot(dy, dz)));
+      const base = Math.atan2(dz, -dy);
+      const alpha = Math.acos(Math.max(-1, Math.min(1, (thL * thL + d * d - shL * shL) / (2 * thL * d))));
+      const kneeBend = Math.PI - Math.acos(Math.max(-1, Math.min(1, (thL * thL + shL * shL - d * d) / (2 * thL * shL))));
+      const hipPitch = -(base + alpha);
+      leg.hip.rotation.x = hipPitch; leg.knee.rotation.x = kneeBend; leg.ankle.rotation.x = -(hipPitch + kneeBend);
+    }
+
+    function computeCriticalHeadZ() {
+      const W = gState.roomWidthIn * INCH, riseH = getRiseH(), zB = gState.frontToStepsIn * INCH, zT = (gState.doorWallZIn - gState.landingDepthIn) * INCH;
+      const run = Math.max(4, zT - zB), cx = W - (gState.treadWidthIn + gState.stringerThickIn * 2) * INCH / 2;
+      let bestZ = zB + run * 0.3, minC = Infinity;
+      for (let z = zB; z <= zT; z += 0.15) {
+        const cy = ((z - zB) / run) * riseH + 6.0;
+        let ov = (gState.ceilingHeightIn + gState.joistFloorIn + gState.upstairsHeightIn) * INCH;
+        overheadColliders.forEach(c => {
+          const b = c.box;
+          if (cx + 0.32 >= b.min.x && cx - 0.32 <= b.max.x && z + 0.34 >= b.min.z && z - 0.34 <= b.max.z && b.max.y >= cy - 2 && b.min.y < ov) ov = b.min.y;
+        });
+        if (ov - cy < minC) { minC = ov - cy; bestZ = z; }
+      }
+      walkerState.criticalZ = bestZ;
+    }
+
+    function updateWalker(dt) {
+      if (!gState.showWalker || !walkerState.rig) return;
+      const W = gState.roomWidthIn * INCH, riseH = getRiseH(), zB = gState.frontToStepsIn * INCH, zT = (gState.doorWallZIn - gState.landingDepthIn) * INCH;
+      const run = Math.max(4, zT - zB), numR = gState.numRisers, numT = numR - 1;
+      const uRise = riseH / numR, uRun = run / numT, cx = W - (gState.treadWidthIn + gState.stringerThickIn * 2) * INCH / 2;
+
+      const dist = Math.abs(walkerState.lastCrownZ - walkerState.criticalZ);
+      const u = Math.min(1, dist / 3.1);
+      walkerState.slowMoFactor = 0.25 + 0.75 * (0.5 * (1 - Math.cos(Math.PI * u)));
+      const effSpeed = walkerState.speedMult * walkerState.slowMoFactor;
+
+      if (walkerState.playing && dt > 0) {
+        walkerState.progress = (walkerState.progress + (dt * effSpeed) / 12.0) % 1.0;
+        if (walkerState.progress < 0.01) walkerState.hitCount = 0;
+        document.getElementById('input-walker-scrub').value = (walkerState.progress * 100).toFixed(1);
+      }
+
+      const p = walkerState.progress;
+      const asc = p < 0.5;
+      const localT = asc ? (p / 0.5) : ((p - 0.5) / 0.5);
+      const frac = asc ? localT : (1 - localT);
+      const curZ = THREE.MathUtils.lerp(zB - 1.8, zT + 1.4, frac);
+      const stairFrac = Math.max(0, Math.min(1, (curZ - zB) / run));
+      const baseY = stairFrac * riseH;
+      const stepPhase = (localT * numT) % 1;
+      const stride = Math.sin(stepPhase * Math.PI * 2) * 0.45;
+
+      const rig = walkerState.rig;
+      rig.root.position.set(cx, 0, 0);
+      rig.pelvis.position.set(0, baseY + 2.94 + Math.abs(Math.sin(stepPhase * Math.PI)) * 0.05, curZ);
+      rig.pelvis.rotation.y = asc ? 0 : Math.PI;
+      rig.torso.rotation.x = asc ? 0.14 : 0.06;
+      solveLegIK(rig.leftLeg, baseY + 2.89, 0, baseY + Math.max(0, stride * 0.35), stride, rig.thighL, rig.shinL, rig.ankleH);
+      solveLegIK(rig.rightLeg, baseY + 2.89, 0, baseY + Math.max(0, -stride * 0.35), -stride, rig.thighL, rig.shinL, rig.ankleH);
+
+      walkerGroup.updateMatrixWorld(true);
+      const crownW = new THREE.Vector3(), skullW = new THREE.Vector3();
+      rig.crownMarker.getWorldPosition(crownW); rig.skull.getWorldPosition(skullW);
+      walkerState.lastCrownZ = crownW.z;
+
+      const headBox = new THREE.Box3(new THREE.Vector3(skullW.x - 0.32, skullW.y - 0.37, skullW.z - 0.34), new THREE.Vector3(skullW.x + 0.32, crownW.y, skullW.z + 0.34));
+      let isCol = false, ovY = (gState.ceilingHeightIn + gState.joistFloorIn + gState.upstairsHeightIn) * INCH;
+      overheadColliders.forEach(c => {
+        const b = c.box;
+        if (headBox.intersectsBox(b)) { isCol = true; if (b.min.y < ovY) ovY = b.min.y; }
+        if (headBox.max.x >= b.min.x && headBox.min.x <= b.max.x && headBox.max.z >= b.min.z && headBox.min.z <= b.max.z && b.max.y >= skullW.y - 0.5 && b.min.y < ovY) ovY = b.min.y;
+      });
+      if (isCol && !walkerState.isColliding) walkerState.hitCount++;
+      walkerState.isColliding = isCol;
+
+      const clearIn = (ovY - crownW.y) * 12;
+      walkerState.clearLine.scale.set(1, Math.max(0.06, Math.abs(ovY - crownW.y)), 1);
+      walkerState.clearLine.position.set(crownW.x, (crownW.y + ovY) / 2, crownW.z);
+      walkerState.clearCap.position.set(crownW.x, ovY - 0.03, crownW.z);
+      rig.skull.material = isCol ? mats.walkerSkinHit : mats.walkerSkin;
+
+      const cHex = isCol || clearIn < 0 ? 0xf43f5e : (clearIn < 8 ? 0xfbbf24 : 0x34d399);
+      walkerState.clearLineMat.color.setHex(cHex);
+      mats.walkerOutline.color.setHex(cHex);
+      document.getElementById('profile-clearance-badge').textContent = isCol ? `HEAD HIT! ${clearIn.toFixed(1)}"` : `Head Clear: +${clearIn.toFixed(1)}"`;
+      document.getElementById('profile-collision-badge').textContent = isCol ? 'COLLISION!' : `CLEAR (${walkerState.hitCount} Hits)`;
+      document.getElementById('profile-slowmo-badge').textContent = `${effSpeed.toFixed(2)}x`;
+      document.getElementById('profile-step-info').textContent = asc ? '↑ Ascending' : '↓ Descending';
+    }
+
+    function startProfileSim() {
+      exitTour(); stopCvTour();
+      if (!walkerState.profileMode) walkerState.savedOpacity = gState.wallOpacity;
+      walkerState.profileMode = true; walkerState.playing = true; gState.showWalker = true;
+      gState.wallOpacity = 0.18; walkerGroup.visible = true;
+      document.getElementById('profile-hud').classList.remove('hidden');
+      rebuildGarage();
+      const W = gState.roomWidthIn * INCH, midZ = (gState.frontToStepsIn + gState.doorWallZIn) * 0.5 * INCH;
+      camera.position.set(W - 21.5, 8.6, midZ);
+      controls.target.set(W - 1.5, 8.4, midZ);
+      controls.update();
+    }
+    function exitProfileSim() {
+      walkerState.profileMode = false; gState.showWalker = false; walkerGroup.visible = false;
+      gState.wallOpacity = walkerState.savedOpacity || 0.45;
+      document.getElementById('profile-hud').classList.add('hidden');
+      rebuildGarage();
+    }
+    function toggleShowerSeat() {
+      gState.enableShowerSeat = !gState.enableShowerSeat;
+      document.getElementById('chk-shower-seat').checked = gState.enableShowerSeat;
+      document.getElementById('btn-seat-toggle').textContent = `Shower Mod: ${gState.enableShowerSeat ? 'ON' : 'OFF'}`;
+      rebuildGarage();
+    }
+    function toggleWalkerPlay() {
+      walkerState.playing = !walkerState.playing;
+      document.getElementById('btn-walker-play').textContent = walkerState.playing ? 'Pause' : 'Play';
+    }
+
+    // =========================================================================
+    // 7. FULL TWO-STORY TOUR & LAUNDRY CV TOUR + 2D BOUNDING BOX OVERLAY
+    // =========================================================================
+    const tourState = { active: false, paused: false, t: 0, durationSec: 26, speedMult: 1.0, posCurve: null, lookCurve: null };
+    function buildFullTourCurves() {
+      const W = gState.roomWidthIn * INCH, L = gState.roomLengthIn * INCH, riseH = getRiseH();
+      const zB = gState.frontToStepsIn * INCH, zT = (gState.doorWallZIn - gState.landingDepthIn) * INCH;
+      const cx = W - (gState.treadWidthIn + gState.stringerThickIn * 2) * INCH / 2;
+      const posPts = [
+        new THREE.Vector3(W * 0.45, 4.6, -4.5),
+        new THREE.Vector3(W * 0.35, 4.6, L * 0.45),
+        new THREE.Vector3(W * 0.72, 4.5, zB - 2.0),
+        new THREE.Vector3(cx, 4.1, zB),
+        new THREE.Vector3(cx, riseH * 0.45 + 3.9, zB + (zT - zB) * 0.45),
+        new THREE.Vector3(cx, riseH + 4.3, zT + 1.0),
+        new THREE.Vector3(225 * INCH, riseH + 4.6, 339 * INCH),
+        laundryToWorld(58, 56, -12),
+        laundryToWorld(46, 56, -85),
+        laundryToWorld(44, 58, -155)
+      ];
+      const lookPts = [
+        new THREE.Vector3(W * 0.5, 4.5, L * 0.4),
+        new THREE.Vector3(W * 0.6, 4.5, L * 0.7),
+        new THREE.Vector3(cx, 4.5, zB + 3.0),
+        new THREE.Vector3(cx, riseH * 0.4 + 4.0, zB + (zT - zB) * 0.5),
+        new THREE.Vector3(cx, riseH + 4.2, zT + 2.0),
+        new THREE.Vector3(210 * INCH, riseH + 4.5, 339 * INCH),
+        laundryToWorld(65, 52, -30),
+        laundryToWorld(78, 52, -95),
+        laundryToWorld(78, 58, -145),
+        laundryToWorld(25, 42, -120)
+      ];
+      tourState.posCurve = new THREE.CatmullRomCurve3(posPts, false, 'centripetal', 0.5);
+      tourState.lookCurve = new THREE.CatmullRomCurve3(lookPts, false, 'centripetal', 0.5);
+    }
+    function startFullTour() {
+      if (walkerState.profileMode) exitProfileSim();
+      stopCvTour();
+      tourState.active = true; tourState.paused = false; tourState.t = 0;
+      document.getElementById('movie-hud').classList.remove('hidden');
+      document.getElementById('btn-tour-pause').textContent = 'Pause';
+    }
+    function toggleTourPause() { tourState.paused = !tourState.paused; document.getElementById('btn-tour-pause').textContent = tourState.paused ? 'Resume' : 'Pause'; }
+    function cycleTourSpeed() {
+      const s = [0.75, 1.0, 1.5]; tourState.speedMult = s[(s.indexOf(tourState.speedMult) + 1) % s.length];
+      document.getElementById('btn-tour-speed').textContent = `${tourState.speedMult.toFixed(1)}x`;
+    }
+    function exitTour() { tourState.active = false; document.getElementById('movie-hud').classList.add('hidden'); }
+    function updateFullTour(dt) {
+      if (!tourState.active || !tourState.posCurve) return;
+      if (!tourState.paused) {
+        tourState.t += (dt * tourState.speedMult) / tourState.durationSec;
+        if (tourState.t >= 1) tourState.t = 0;
+      }
+      camera.position.copy(tourState.posCurve.getPoint(tourState.t));
+      controls.target.copy(tourState.lookCurve.getPoint(tourState.t));
+      controls.update();
+      const lbl = document.getElementById('tour-stage-label');
+      if (tourState.t < 0.25) lbl.textContent = 'Floor 1: Garage & Shop';
+      else if (tourState.t < 0.58) lbl.textContent = 'Climbing 140" Stairs';
+      else if (tourState.t < 0.72) lbl.textContent = '2nd-Floor Hallway Bridge';
+      else lbl.textContent = 'Floor 2: Robot Laundry Room';
+    }
+
+    // Laundry CV Tour & 2D Bounding-Box Overlay
+    const cvScan = { active: false, bay: 1, elapsed: 0, duration: 3.5 };
+    const cvTour = { active: false, time: 0, duration: 32.0, flags: {}, targetBin: null };
+    let bannerTimer = 0;
+
+    function showCvBanner(title, sub, color = '#38bdf8', secs = 2.4) {
+      const el = document.getElementById('cvBanner');
+      document.getElementById('cvBannerTitle').textContent = title;
+      document.getElementById('cvBannerTitle').style.color = color;
+      document.getElementById('cvBannerSub').textContent = sub;
+      el.style.borderColor = color; el.classList.remove('hidden'); bannerTimer = secs;
+    }
+
+    function selectCvViewport(camKey) {
+      exitTour();
+      if (walkerState.profileMode) exitProfileSim();
+      const idx = camKey === 'cam2' ? 1 : (camKey === 'cam3' ? 2 : 0);
+      const bz = -(lState.rack.zOffset + Math.min(idx, lState.rack.bays - 1) * lState.rack.bayWidth + lState.rack.bayWidth * 0.5);
+      camera.position.copy(laundryToWorld(8, 62, bz));
+      controls.target.copy(laundryToWorld(lState.width - 10, 58, bz));
+      controls.update();
+      cvScan.active = true; cvScan.bay = idx + 1; cvScan.elapsed = 0; cvScan.duration = 3.2;
+      showCvBanner(`WALL CAM ${idx + 1} • BAY ${idx + 1} SCAN`, 'Atlas 300I NPU decoding AprilTag + QR labels', '#38bdf8', 2.2);
+    }
+
+    function toggleCvTour() { if (cvTour.active) stopCvTour(); else startCvTour(); }
+    function startCvTour() {
+      exitTour(); if (walkerState.profileMode) exitProfileSim();
+      cvTour.active = true; cvTour.time = 0; cvTour.flags = {};
+      cvTour.targetBin = binCatalog[Math.floor(binCatalog.length * 0.45)] || binCatalog[0];
+      document.getElementById('cvTimelineBar').classList.remove('hidden');
+      document.getElementById('btn-cv-tour').textContent = '⏹ Stop CV Tour';
+      commandRobotPark();
+    }
+    function stopCvTour() {
+      if (!cvTour.active) return;
+      cvTour.active = false; cvScan.active = false;
+      document.getElementById('cvTimelineBar').classList.add('hidden');
+      document.getElementById('btn-cv-tour').textContent = '🎬 Laundry CV Tour';
+    }
+    function updateCvTour(dt) {
+      if (!cvTour.active) return;
+      cvTour.time += dt;
+      const t = cvTour.time, dur = cvTour.duration;
+      document.getElementById('cvScrubFill').style.width = `${Math.min(100, (t / dur) * 100)}%`;
+      document.getElementById('cvTimeLbl').textContent = `00:${String(Math.floor(t)).padStart(2, '0')} / 00:${Math.round(dur)}`;
+      if (t < 6) {
+        if (!cvTour.flags.s1) { cvTour.flags.s1 = true; selectCvViewport('cam1'); document.getElementById('cvChapterLbl').textContent = '01 • BAY 1 PORTRAIT SCAN'; }
+      } else if (t < 12) {
+        if (!cvTour.flags.s2) { cvTour.flags.s2 = true; selectCvViewport('cam2'); document.getElementById('cvChapterLbl').textContent = '02 • BAY 2 PORTRAIT SCAN'; }
+      } else if (t < 18) {
+        if (!cvTour.flags.s3) { cvTour.flags.s3 = true; selectCvViewport('cam3'); document.getElementById('cvChapterLbl').textContent = '03 • BAY 3 PORTRAIT SCAN'; }
+      } else if (t < dur) {
+        if (!cvTour.flags.s4) {
+          cvTour.flags.s4 = true; document.getElementById('cvChapterLbl').textContent = '04 • 20LB AS/RS PICK & DOORWAY HANDOFF';
+          if (cvTour.targetBin) commandRobotFetch(cvTour.targetBin.id);
+          showCvBanner('DISPATCHING 20LB AS/RS PICKER', 'High overhead transit (Y=78") → Doorway handoff', '#22c55e', 3.0);
+        }
+        const pose = getRobotTrackPose(robotAnim.mastZ);
+        camera.position.lerp(laundryToWorld(30, Math.min(82, robotAnim.liftY + 12), pose.z + 34), Math.min(1, dt * 3));
+        controls.target.lerp(laundryToWorld(pose.x, robotAnim.liftY + 2, pose.z), Math.min(1, dt * 4));
+        controls.update();
+      } else {
+        stopCvTour();
+      }
+    }
+
+    function updateCvOverlay(dt) {
+      if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) document.getElementById('cvBanner').classList.add('hidden'); }
+      cvCtx.clearRect(0, 0, cvCanvas.width, cvCanvas.height);
+      wallCamLeds.forEach(item => {
+        item.mat.color.setHex((cvScan.active && item.bay === cvScan.bay) ? ((cvScan.elapsed / cvScan.duration) > 0.85 ? 0x22c55e : 0xef4444) : 0x38bdf8);
+      });
+      if (!cvScan.active) return;
+      cvScan.elapsed += dt;
+      const prog = Math.min(1, cvScan.elapsed / cvScan.duration), sweepY = 122 * (1 - prog);
+      binCatalog.filter(b => b.bay === cvScan.bay).forEach(b => {
+        const v = laundryToWorld(b.x - 7, b.y + 1.6, b.z).project(camera);
+        if (v.z > 1) return;
+        const sx = (v.x * 0.5 + 0.5) * cvCanvas.width, sy = (-v.y * 0.5 + 0.5) * cvCanvas.height;
+        const ok = b.y >= sweepY;
+        cvCtx.strokeStyle = ok ? '#22c55e' : '#ef4444'; cvCtx.lineWidth = 1.8;
+        cvCtx.strokeRect(sx - 22, sy - 9, 44, 18);
+        cvCtx.fillStyle = ok ? '#86efac' : '#fca5a5'; cvCtx.font = 'bold 9px monospace';
+        cvCtx.fillText(ok ? `${b.code} ✓` : 'SCAN', sx - 19, sy + 3);
+      });
+      cvCtx.strokeStyle = 'rgba(56,189,248,0.85)'; cvCtx.lineWidth = 2;
+      cvCtx.beginPath(); cvCtx.moveTo(0, prog * cvCanvas.height); cvCtx.lineTo(cvCanvas.width, prog * cvCanvas.height); cvCtx.stroke();
+      if (cvScan.elapsed >= cvScan.duration + 0.4) cvScan.active = false;
+    }
+
+    // =========================================================================
+    // 8. CAMERA PRESETS, BIN INSPECTOR, RAYCASTING & UI BINDINGS
+    // =========================================================================
+    function setCameraView(preset) {
+      exitTour(); stopCvTour();
+      if (walkerState.profileMode) exitProfileSim();
+      const W = gState.roomWidthIn * INCH, L = gState.roomLengthIn * INCH, riseH = getRiseH();
+
+      if (preset === 'extOrbit' || preset === 'full') {
+        camera.position.set(74, 34, -24);
+        controls.target.set(24, 12, 32);
+      } else if (preset === 'frontYard') {
+        camera.position.set(86, 18, 34);
+        controls.target.set(42, 14, 34);
+      } else if (preset === 'driveway') {
+        camera.position.set(22, 14, -36);
+        controls.target.set(22, 10, 12);
+      } else if (preset === 'rearDbl') {
+        camera.position.set(-28, 17, 16);
+        controls.target.set(4, 14, 16);
+      } else if (preset === 'courtyard') {
+        camera.position.set(-14, 22, 68);
+        controls.target.set(26, 14, 46);
+      } else if (preset === 'top') {
+        camera.position.set(24, 92, 34);
+        controls.target.set(24, 8, 34.1);
+      } else if (preset === 'garage') {
+        camera.position.set(W * 0.48, 6.2, -10.5);
+        controls.target.set(W * 0.52, 4.8, L * 0.45);
+      } else if (preset === 'hall') {
+        camera.position.set(22, riseH + 7, 23);
+        controls.target.set(17, riseH + 3.5, 28);
+      } else if (preset === 'laundryWalkin') {
+        camera.position.copy(laundryToWorld(65, 58, 12));
+        controls.target.copy(laundryToWorld(68, 48, -95));
+      } else if (preset === 'laundryBins') {
+        const midZ = -(lState.rack.zOffset + lRackSpan() * 0.5);
+        camera.position.copy(laundryToWorld(16, 58, midZ));
+        controls.target.copy(laundryToWorld(lState.width - 14, 52, midZ));
+      } else if (preset === 'robotCam') {
+        const pose = getRobotTrackPose(robotAnim.mastZ);
+        camera.position.copy(laundryToWorld(28, 60, pose.z + 36));
+        controls.target.copy(laundryToWorld(pose.x, robotAnim.liftY + 4, pose.z));
+      }
+      controls.update();
+    }
+
+    function updateBinHighlightMesh() {
+      if (binHighlightMesh) { lBinsGroup.remove(binHighlightMesh); binHighlightMesh = null; }
+      const b = binCatalog.find(x => x.id === selectedBinId); if (!b) return;
+      const g = new THREE.Group(), geo = new THREE.BoxGeometry(14.8, 3.8, 11.7);
+      g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.32, depthWrite: false })));
+      g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x4ade80 })));
+      g.position.set(b.x, b.y + 1.75, b.z); lBinsGroup.add(g); binHighlightMesh = g;
+    }
+
+    function openBinInspector(b) {
+      if (!b) return;
+      selectedBinId = b.id; updateBinHighlightMesh();
+      document.getElementById('popBinId').textContent = b.id;
+      document.getElementById('popBinCat').textContent = `${b.code} • ${b.title}`;
+      document.getElementById('popBinSlot').textContent = `Bay ${b.bay} • Y=${Math.round(b.y)}" • ${b.autoAccessible ? 'Auto AS/RS' : 'High Telescope'}`;
+      drawQrToCanvas(document.getElementById('popQrCanvas').getContext('2d'), 0, 0, 44, b.id);
+      document.getElementById('popPartsList').innerHTML = b.parts.map(p => `<div class="flex justify-between bg-slate-900 px-2 py-1 rounded border border-slate-700"><span class="text-slate-200 truncate">${p.name}</span><span class="text-emerald-300 font-bold">×${p.qty}</span></div>`).join('');
+      document.getElementById('binInspectorPop').classList.remove('hidden');
+    }
+    function fetchSelectedFromPopup() { document.getElementById('binInspectorPop').classList.add('hidden'); if (selectedBinId) commandRobotFetch(selectedBinId); }
+    function focusSelectedBinCam() {
+      const b = binCatalog.find(x => x.id === selectedBinId); if (!b) return;
+      exitTour(); stopCvTour();
+      camera.position.copy(laundryToWorld(30, Math.max(24, b.y + 6), b.z + 24));
+      controls.target.copy(laundryToWorld(b.x, b.y + 1.5, b.z)); controls.update();
+    }
+
+    function renderInventoryList() {
+      const q = (document.getElementById('inInvSearch').value || '').trim().toLowerCase();
+      const matches = binCatalog.filter(b => !q || b.id.toLowerCase().includes(q) || b.title.toLowerCase().includes(q) || b.parts.some(p => p.name.toLowerCase().includes(q))).slice(0, 35);
+      const list = document.getElementById('invList');
+      list.innerHTML = matches.map(b => `<div data-bid="${b.id}" class="p-1.5 rounded bg-slate-950 border ${b.id === selectedBinId ? 'border-emerald-400' : 'border-slate-800'} hover:border-sky-400 cursor-pointer mono text-[10px]"><div class="flex justify-between"><span class="font-bold text-emerald-300">${b.id}</span><span style="color:${b.color}">${b.code}</span></div><div class="text-slate-300 truncate">${b.title}</div></div>`).join('');
+      list.querySelectorAll('[data-bid]').forEach(el => el.addEventListener('click', () => openBinInspector(binCatalog.find(x => x.id === el.dataset.bid))));
+    }
+
+    // Pointer Raycasting (Garage Racks Drag + Laundry Bins Click)
+    function updatePointerNdc(e) {
+      const r = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    }
+    function onPointerDown(e) {
+      if (e.button !== 0) return;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (!gState.showFloor1 || !gState.showShelves) return;
+      updatePointerNdc(e); raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(shelfHitMeshes, false);
+      if (hits.length > 0) {
+        const sid = hits[0].object.userData.shelfId;
+        selectedShelfId = sid; draggingShelfId = sid; controls.enabled = false;
+        const sh = shelves.find(s => s.id === sid);
+        if (raycaster.ray.intersectPlane(floorPlane, intersectPt)) dragOffset.set(sh.xIn * INCH - intersectPt.x, 0, sh.zIn * INCH - intersectPt.z);
+        document.getElementById('selected-shelf-info').textContent = `${sh.label} @ X:${sh.xIn}" Z:${sh.zIn}"`;
+        rebuildGarage();
+      }
+    }
+    function onPointerMove(e) {
+      if (!draggingShelfId) return;
+      updatePointerNdc(e); raycaster.setFromCamera(pointerNdc, camera);
+      if (raycaster.ray.intersectPlane(floorPlane, intersectPt)) {
+        const sh = shelves.find(s => s.id === draggingShelfId); if (!sh) return;
+        sh.xIn = Math.max(14, Math.min(gState.roomWidthIn - 14, Math.round((intersectPt.x + dragOffset.x) / INCH)));
+        sh.zIn = Math.max(14, Math.min(gState.roomLengthIn - 14, Math.round((intersectPt.z + dragOffset.z) / INCH)));
+        if (shelfGroupMap[sh.id]) shelfGroupMap[sh.id].position.set(sh.xIn * INCH, 0, sh.zIn * INCH);
+        document.getElementById('selected-shelf-info').textContent = `${sh.label} @ X:${sh.xIn}" Z:${sh.zIn}"`;
+      }
+    }
+    function onPointerUp(e) {
+      if (draggingShelfId) { draggingShelfId = null; controls.enabled = true; return; }
+      if (gState.showFloor2 && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) < 7) {
+        updatePointerNdc(e); raycaster.setFromCamera(pointerNdc, camera);
+        const bh = raycaster.intersectObjects(lBinHitBoxes, false);
+        if (bh.length > 0 && bh[0].object.userData.binId) openBinInspector(binCatalog.find(x => x.id === bh[0].object.userData.binId));
+      }
+    }
+
+    function rotateSelectedShelf() {
+      const sh = shelves.find(s => s.id === selectedShelfId) || shelves[0]; if (!sh) return;
+      selectedShelfId = sh.id; sh.rotY = (sh.rotY + Math.PI / 2) % (Math.PI * 2); rebuildGarage();
+    }
+    function resetShelves() { shelves = JSON.parse(JSON.stringify(defaultShelves)); selectedShelfId = null; rebuildGarage(); }
+
+    // UI Helpers
+    function togglePanel() { document.getElementById('control-panel').classList.toggle('hidden'); }
+    function switchTab(name) {
+      ['building', 'garage', 'laundry', 'robot'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== name);
+        document.getElementById(`tab-${t}`).className = t === name
+          ? 'py-1.5 rounded-lg bg-sky-500/25 text-sky-200 border border-sky-500/40'
+          : 'py-1.5 rounded-lg text-slate-400 hover:text-slate-200';
+      });
+    }
+    function setLaundryRoof(mode) {
+      lState.ceilMode = mode;
+      rebuildLaundryRoom();
+    }
+    function setExtRoofMode(mode) {
+      extState.roofMode = mode;
+      const lbls = { shingles: 'Roof: Shingles', xray: 'Roof: X-Ray', rafters: 'Roof: Rafters', hidden: 'Roof: Hidden' };
+      const btn = document.getElementById('btn-ext-roof'); if (btn) btn.textContent = lbls[mode];
+      rebuildExteriorHouse();
+    }
+    function cycleExtRoof() {
+      const ord = ['shingles', 'xray', 'rafters', 'hidden'];
+      setExtRoofMode(ord[(ord.indexOf(extState.roofMode) + 1) % ord.length]);
+    }
+    function setExtWallMode(mode) {
+      extState.wallMode = mode;
+      const lbls = { brick: 'Walls: Brick', cutaway: 'Walls: Cut 35%', frame: 'Walls: Frame', hidden: 'Walls: Hidden' };
+      const btn = document.getElementById('btn-ext-walls'); if (btn) btn.textContent = lbls[mode];
+      rebuildExteriorHouse();
+    }
+    function cycleExtWalls() {
+      const ord = ['brick', 'cutaway', 'frame', 'hidden'];
+      setExtWallMode(ord[(ord.indexOf(extState.wallMode) + 1) % ord.length]);
+    }
+    function toggleTerrain() {
+      extState.showTerrain = !extState.showTerrain;
+      document.getElementById('chk-terrain').checked = extState.showTerrain;
+      document.getElementById('btn-terrain').textContent = `Yard: ${extState.showTerrain ? 'ON' : 'OFF'}`;
+      rebuildExteriorHouse();
+    }
+    function toggleFloor2() {
+      gState.showFloor2 = !gState.showFloor2; laundryRoot.visible = gState.showFloor2;
+      document.getElementById('chk-f2').checked = gState.showFloor2;
+    }
+    function cycleLaundryRoof() {
+      const ord = ['drywall', 'translucent', 'hidden'];
+      setLaundryRoof(ord[(ord.indexOf(lState.ceilMode) + 1) % ord.length]);
+    }
+    function toggleFloor2() {
+      gState.showFloor2 = !gState.showFloor2; laundryRoot.visible = gState.showFloor2;
+      document.getElementById('chk-f2').checked = gState.showFloor2;
+      document.getElementById('btn-f2-toggle').textContent = `Floor 2: ${gState.showFloor2 ? 'ON' : 'OFF'}`;
+    }
+    function setLaundryBays(n) {
+      lState.rack.bays = n;
+      document.querySelectorAll('.l-bay-btn').forEach((b, i) => {
+        b.className = (i + 1 === n) ? 'l-bay-btn py-1 rounded bg-sky-500/25 border border-sky-400 text-sky-200 font-bold' : 'l-bay-btn py-1 rounded bg-slate-800 border border-slate-700';
+      });
+      rebuildLaundryRoom();
+    }
+    function setLaundryBinMode(m) {
+      lState.bins.mode = m;
+      document.getElementById('btn-l-slotted').className = m === 'slotted' ? 'py-1.5 rounded bg-emerald-600/25 border border-emerald-500 text-emerald-200 font-bold' : 'py-1.5 rounded bg-slate-800 border border-slate-700 text-slate-300';
+      document.getElementById('btn-l-nested').className = m === 'nested' ? 'py-1.5 rounded bg-emerald-600/25 border border-emerald-500 text-emerald-200 font-bold' : 'py-1.5 rounded bg-slate-800 border border-slate-700 text-slate-300';
+      rebuildLaundryRoom();
+    }
+    function setDesksHeight(h) { lState.desks.forEach(d => d.h = h); rebuildLaundryRoom(); }
+
+    function bindInputs() {
+      const bindR = (id, lbl, fn) => {
+        const el = document.getElementById(id); if (!el) return;
+        el.addEventListener('input', () => { const v = parseFloat(el.value); if (lbl) document.getElementById(lbl).textContent = fn.fmt ? fn.fmt(v) : v; fn.on(v); });
+      };
+      bindR('input-wall-op', 'val-wall-op', { fmt: v => `${v}%`, on: v => { gState.wallOpacity = v / 100; rebuildGarage(); } });
+      bindR('input-ext-dbl2', 'val-ext-dbl2', { fmt: v => `${v}°`, on: v => { extState.dblDoor2AngleDeg = v; rebuildExteriorHouse(); } });
+      bindR('input-ext-sgl', 'val-ext-sgl', { fmt: v => `${v}°`, on: v => { extState.singleDoorAngleDeg = v; rebuildExteriorHouse(); } });
+      bindR('input-landing', 'val-landing', { fmt: v => `${v}"`, on: v => { gState.landingDepthIn = v; rebuildGarage(); } });
+      bindR('input-joist', 'val-joist', { fmt: v => `${v}"`, on: v => { gState.joistFloorIn = v; rebuildGarage(); } });
+      bindR('input-risers', 'val-risers', { fmt: v => `${v}`, on: v => { gState.numRisers = v; rebuildGarage(); } });
+      bindR('input-part-len', 'val-part-len', { fmt: v => `${v}"`, on: v => { gState.partitionWallLenIn = v; rebuildGarage(); } });
+      bindR('input-rollup', 'val-rollup', { fmt: v => `${v}%`, on: v => { gState.rollUpOpenPct = v; rebuildGarage(); } });
+      bindR('input-ext-door', 'val-ext-door', { fmt: v => `${v}°`, on: v => { gState.extDoorAngleDeg = v; rebuildGarage(); } });
+      bindR('input-dbl-door', 'val-dbl-door', { fmt: v => `${v}°`, on: v => { gState.doubleDoorAngleDeg = v; rebuildGarage(); } });
+      bindR('input-cnc-gap', 'val-cnc-gap', { fmt: v => `${v}"`, on: v => { gState.cncClearanceIn = v; rebuildGarage(); } });
+      bindR('in-l-tiers', 'val-l-tiers', { on: v => { lState.rack.tiers = v; rebuildLaundryRoom(); } });
+      bindR('in-l-dim', 'val-l-dim', { fmt: v => `${v}%`, on: v => { lState.elec.ledDimmer = v; rebuildLaundryRoom(); } });
+      bindR('inJogZ', 'vJogZ', { fmt: v => `${v}"`, on: v => { robotAnim.phase = 'IDLE'; robotAnim.mastZ = v; applyRobotRigPose(); } });
+      bindR('inJogY', 'vJogY', { fmt: v => `${v}"`, on: v => { robotAnim.phase = 'IDLE'; robotAnim.liftY = v; applyRobotRigPose(); } });
+      bindR('inJogX', 'vJogX', { fmt: v => `${v}"`, on: v => { robotAnim.phase = 'IDLE'; robotAnim.forkX = v; applyRobotRigPose(); } });
+      bindR('input-walker-speed', 'val-walker-speed', { fmt: v => `${v.toFixed(2)}x`, on: v => { walkerState.speedMult = v; } });
+      document.getElementById('input-walker-scrub').addEventListener('input', e => { walkerState.playing = false; walkerState.progress = parseFloat(e.target.value) / 100; updateWalker(0); });
+
+      document.getElementById('chk-f1').addEventListener('change', e => { gState.showFloor1 = e.target.checked; garageRoot.visible = gState.showFloor1; });
+      document.getElementById('chk-f2').addEventListener('change', e => { gState.showFloor2 = e.target.checked; laundryRoot.visible = gState.showFloor2; });
+      document.getElementById('chk-terrain').addEventListener('change', e => { extState.showTerrain = e.target.checked; document.getElementById('btn-terrain').textContent = `Yard: ${extState.showTerrain ? 'ON' : 'OFF'}`; rebuildExteriorHouse(); });
+      document.getElementById('chk-rafters').addEventListener('change', e => { extState.showRafters = e.target.checked; rebuildExteriorHouse(); });
+      document.getElementById('chk-connector').addEventListener('change', e => { gState.showConnector = e.target.checked; rebuildGarage(); });
+      document.getElementById('chk-lxray').addEventListener('change', e => { lState.xray = e.target.checked; rebuildLaundryRoom(); });
+      document.getElementById('chk-dims').addEventListener('change', e => { gState.showDims = e.target.checked; rebuildGarage(); });
+      document.getElementById('chk-shower-seat').addEventListener('change', e => { gState.enableShowerSeat = e.target.checked; rebuildGarage(); });
+      document.getElementById('chk-bolts').addEventListener('change', e => { gState.highlightBolts = e.target.checked; rebuildGarage(); });
+      document.getElementById('chk-riser-bars').addEventListener('change', e => { gState.showRiserBars = e.target.checked; rebuildGarage(); });
+      document.getElementById('chk-l-beams').addEventListener('change', e => { lState.beams.enabled = e.target.checked; rebuildLaundryRoom(); });
+      document.getElementById('chk-l-wire').addEventListener('change', e => { lState.elec.showWiring = e.target.checked; rebuildLaundryRoom(); });
+      document.getElementById('chk-l-fov').addEventListener('change', e => { lState.cvCams.showFov = e.target.checked; rebuildLaundryRoom(); });
+      document.getElementById('chk-l-night').addEventListener('change', e => { lState.elec.nightMode = e.target.checked; rebuildLaundryRoom(); });
+      document.getElementById('in-bot-target').addEventListener('change', e => { lState.robot.deliveryTarget = e.target.value; });
+      document.getElementById('inInvSearch').addEventListener('input', renderInventoryList);
+      document.getElementById('cvScrubTrack').addEventListener('click', e => {
+        if (!cvTour.active) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        cvTour.time = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * cvTour.duration; cvTour.flags = {};
+      });
+
+      window.addEventListener('keydown', e => {
+        if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
+        const k = e.key.toLowerCase(); pressedKeys[k] = true;
+        if (k === 'r' && selectedShelfId) rotateSelectedShelf();
+      });
+      window.addEventListener('keyup', e => { pressedKeys[e.key.toLowerCase()] = false; });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const k = btn.dataset.key;
+        btn.addEventListener('pointerdown', e => { e.preventDefault(); pressedKeys[k] = true; btn.classList.add('active'); });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, () => { pressedKeys[k] = false; btn.classList.remove('active'); }));
+      });
+    }
+
+    function updateFreeMove(dt) {
+      const f = (pressedKeys['w'] || pressedKeys['arrowup'] ? 1 : 0) - (pressedKeys['s'] || pressedKeys['arrowdown'] ? 1 : 0);
+      const s = (pressedKeys['d'] || pressedKeys['arrowright'] ? 1 : 0) - (pressedKeys['a'] || pressedKeys['arrowleft'] ? 1 : 0);
+      const v = (pressedKeys['e'] ? 1 : 0) - (pressedKeys['q'] ? 1 : 0);
+      if (!f && !s && !v) return;
+      if (tourState.active) exitTour();
+      const spd = (pressedKeys['shift'] ? 22 : 11) * dt;
+      const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; if (fwd.lengthSq() > 0.0001) fwd.normalize();
+      const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
+      const delta = new THREE.Vector3().addScaledVector(fwd, f * spd).addScaledVector(right, s * spd);
+      delta.y += v * spd * 0.85;
+      camera.position.add(delta); controls.target.add(delta);
+    }
+
+    function updateFloatingLabels() {
+      const w = window.innerWidth, h = window.innerHeight, v = new THREE.Vector3();
+      for (let i = 0; i < floatingLabels.length; i++) {
+        const it = floatingLabels[i]; v.copy(it.pos).project(camera);
+        if (v.z > 1) it.el.style.opacity = '0';
+        else { it.el.style.opacity = '1'; it.el.style.left = `${(v.x * 0.5 + 0.5) * w}px`; it.el.style.top = `${(-v.y * 0.5 + 0.5) * h}px`; }
+      }
+    }
+
+    function onWindowResize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+      renderer.setSize(w, h); cvCanvas.width = w; cvCanvas.height = h;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now(), dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+      if (tourState.active) updateFullTour(dt);
+      else if (cvTour.active) updateCvTour(dt);
+      else { updateFreeMove(dt); controls.update(); }
+      updateWalker(dt);
+      updateRobot(dt);
+      updateCvOverlay(dt);
+      updateFloatingLabels();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initThree();
+      buildWalkerRig();
+      bindInputs();
+      rebuildGarage();
+      rebuildLaundryRoom();
+      setCameraView('extOrbit');
+      animate();
+    };
+  </script>
+</body>
+</html>
